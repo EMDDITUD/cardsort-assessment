@@ -1,0 +1,177 @@
+/* Tutorial-Overlay der Sortier-Ansicht (components/tutorial/). Liegt über Chrome und Aktionen
+   (z-index 2000), unter dem Wiederaufnahme-Dialog (3000); die Menüleiste hebt App.css darüber. */
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  pointer-events: none;
+  animation: tour-in 0.3s ease-out;
+}
+
+@keyframes tour-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.tour__shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  touch-action: none;
+}
+
+/* Nur die gefüllte Fläche fängt Zeiger; die Aussparungen (evenodd) lassen sie durch. */
+.tour__dim {
+  fill: rgb(14 26 20 / 58%);
+  fill-rule: evenodd;
+  pointer-events: auto;
+}
+
+.tour__ring {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.5;
+  pointer-events: none;
+  animation: tour-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes tour-pulse {
+  50% {
+    stroke-opacity: 0.3;
+  }
+}
+
+.tour__marker {
+  fill: rgb(46 125 50 / 8%);
+  stroke: var(--brand);
+  stroke-width: 2.5;
+  stroke-dasharray: 9 7;
+  pointer-events: none;
+  animation: tour-dash 0.9s linear infinite;
+}
+
+@keyframes tour-dash {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+
+/* === Textbox ========================================================== */
+.tour__box {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: max-content;
+  max-width: min(380px, calc(100vw - 24px));
+  padding: clamp(12px, 1.2vw, 18px) clamp(14px, 1.4vw, 22px);
+  background: var(--surface);
+  border-left: 4px solid var(--brand);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  color: var(--ink);
+  pointer-events: auto;
+  transition:
+    left 0.35s cubic-bezier(0.22, 0.61, 0.36, 1),
+    top 0.35s cubic-bezier(0.22, 0.61, 0.36, 1),
+    opacity 0.2s;
+}
+
+.tour__dots {
+  display: flex;
+  gap: 5px;
+}
+
+.tour__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line);
+  transition: background 0.2s, transform 0.2s;
+}
+
+.tour__dot.is-done {
+  background: var(--brand);
+}
+
+.tour__dot.is-current {
+  transform: scale(1.35);
+  box-shadow: 0 0 0 1.5px var(--brand);
+}
+
+.tour__text,
+.tour__praise,
+.tour__hint {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.tour__text {
+  font-size: clamp(15px, 1.25vw, 19px);
+  animation: tour-text-in 0.3s ease-out;
+}
+
+@keyframes tour-text-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.tour__praise {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: clamp(17px, 1.5vw, 22px);
+  font-weight: 800;
+  color: var(--brand-dark);
+  animation: tour-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.tour__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4em;
+  height: 1.4em;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+  font-size: 0.85em;
+}
+
+@keyframes tour-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+.tour__hint {
+  font-size: clamp(13px, 1.05vw, 16px);
+  color: var(--danger);
+  animation: tour-text-in 0.2s ease-out;
+}
+
+.tour__next {
+  align-self: flex-end;
+  font-size: clamp(14px, 1.2vw, 18px);
+  padding: clamp(9px, 0.8vw, 13px) clamp(18px, 1.6vw, 28px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour,
+  .tour__ring,
+  .tour__marker,
+  .tour__text,
+  .tour__praise,
+  .tour__hint {
+    animation: none;
+  }
+
+  .tour__box {
+    transition: none;
+  }
+}

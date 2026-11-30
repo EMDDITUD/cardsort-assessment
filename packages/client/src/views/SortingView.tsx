@@ -13,12 +13,26 @@ import type {
 import { localizeCards } from '../lib/cards'
 import { LANGS, useLang } from '../lib/i18n'
 import { CARD_SIZE, GROUP_COLORS, MIN_FRAME_SIZE, SOURCE_URL, WORLD } from '../lib/config'
-import { ApiError, submitSorting } from '../lib/api'
+import { ApiError, getSession, submitSorting } from '../lib/api'
 import { clearReceipt, getReceipt, setReceipt } from '../lib/receipt'
 import { clearDraft, loadDraft, saveDraft } from '../lib/draft'
+import type { SortDraft } from '../lib/draft'
 import { DEFAULT_SESSION_KEY } from '@sortiertool/shared/constants'
 import { toRelativeState } from '../lib/relative'
+import {
+  TUTORIAL_IDS,
+  TUTORIAL_LAYOUT,
+  TUTORIAL_SOURCES,
+  cardCenterInside,
+  clearTutorialDone,
+  isTutorialDone,
+  markTutorialDone,
+  tutorialFitScale,
+} from '../lib/tutorial'
 import { Canvas } from '../components/Canvas'
+import { TutorialOverlay } from '../components/tutorial/TutorialOverlay'
+import { useTutorial } from '../components/tutorial/useTutorial'
+import '../tutorial.css'
 
 /**
  * Coordinates: cards and frames live in world px ({@link WORLD}); the screen shows them via
@@ -156,10 +170,29 @@ interface SortingViewProps {
 /**
  * Start state: every card still on the stack, ungrouped.
  *
+ * @param {string[]} [ids=CARD_IDS] Cards of the set; the tutorial passes its practice cards.
  * @returns {CardPlacement[]} One placement per card of the set.
  */
-function initialPlacements(): CardPlacement[] {
-  return CARD_IDS.map((id) => ({ cardId: id, onCanvas: false, x: 0, y: 0, groupId: null }))
+function initialPlacements(ids: string[] = CARD_IDS): CardPlacement[] {
+  return ids.map((id) => ({ cardId: id, onCanvas: false, x: 0, y: 0, groupId: null }))
+}
+
+/** The whole board as rectangle; default bounds of frame drawing. */
+const WORLD_RECT: Rect = { x: 0, y: 0, width: WORLD.width, height: WORLD.height }
+
+/**
+ * Clamps a point into a rectangle.
+ *
+ * @param {number} x Point x.
+ * @param {number} y Point y.
+ * @param {Rect} r Bounds.
+ * @returns {{ x: number; y: number }} Clamped point.
+ */
+function clampToRect(x: number, y: number, r: Rect) {
+  return {
+    x: Math.max(r.x, Math.min(x, r.x + r.width)),
+    y: Math.max(r.y, Math.min(y, r.y + r.height)),
+  }
 }
 
 /**
@@ -235,6 +268,25 @@ function defaultView(viewportW: number, viewportH: number): View {
     scale,
     panX: (viewportW - WORLD.width * scale) / 2,
     panY: (viewportH - WORLD.height * scale) / 2,
+  }
+}
+
+/**
+ * Fixed view during the tutorial: the practice layout centered and small enough to fit, at most
+ * the start zoom.
+ *
+ * @param {number} viewportW Viewport width.
+ * @param {number} viewportH Viewport height.
+ * @returns {View} Viewport transform.
+ */
+function tutorialViewFor(viewportW: number, viewportH: number): View {
+  const wanted = Math.min(uiScaleFor(viewportW, viewportH), tutorialFitScale(viewportW, viewportH))
+  const scale = Math.min(Math.max(wanted, fitScaleFor(viewportW, viewportH)), MAX_SCALE)
+  const { extent } = TUTORIAL_LAYOUT
+  return {
+    scale,
+    panX: viewportW / 2 - (extent.x + extent.width / 2) * scale,
+    panY: viewportH / 2 - (extent.y + extent.height / 2) * scale,
   }
 }
 
@@ -392,7 +444,6 @@ function ageInMinutes(savedAt: string): number {
  */
 export function SortingView({ sessionKey }: SortingViewProps) {
   const { lang, setLang, t } = useLang()
-  const cards = useMemo(() => localizeCards(cardSources, lang), [lang])
 
   // Lazy initializer instead of an effect: otherwise the empty start state would render first
   // and the autosave could write it over the stored draft.
@@ -485,11 +536,85 @@ export function SortingView({ sessionKey }: SortingViewProps) {
   const groupAbortRef = useRef<AbortController | null>(null)
   const msgTimerRef = useRef<number | null>(null)
 
+  // --- Tutorial (lib/tutorial.ts) -------------------------------------------------------
+  // Session setting: null while loading; a failed request means no tutorial.
+  const [sessionTutorial, setSessionTutorial] = useState<boolean | null>(null)
+  // Fresh board at load and tutorial not yet done in this tab: it may start once the session
+  // setting arrives. "Start over" and "Done — next person" request it again via the ref.
+  const [initialDue] = useState(() => restored === null && !isTutorialDone(sessionKey))
+  const tutorialDueRef = useRef(initialDue)
+  // Real board, set aside while the tutorial was started from the menu.
+  const stashRef = useRef<SortDraft | null>(null)
+
+  /**
+   * Replaces the board by an untouched one with the given cards on the stack.
+   *
+   * @param {string[]} ids Cards of the set.
+   * @returns {void}
+   */
+  const resetBoardState = useCallback((ids: string[]) => {
+    setPlacements(initialPlacements(ids))
+    setGroups([])
+    setPinnedIds([])
+    setFrontOrder([])
+    setOpenCardId(null)
+    setDraftFrame(null)
+    setUnnamedGroupIds([])
+  }, [])
+
+  /**
+   * Ends the practice: brings back the set-aside board (menu start) or an untouched real board,
+   * remembers the tutorial as done and resets the view.
+   *
+   * @returns {void}
+   */
+  const endTutorialBoard = useCallback(() => {
+    const stash = stashRef.current
+    stashRef.current = null
+    if (stash) {
+      setPlacements(stash.placements)
+      setGroups(stash.groups)
+      setPinnedIds(stash.pinnedIds)
+      setFrontOrder(stash.frontOrder)
+      setOpenCardId(null)
+      setDraftFrame(null)
+      setUnnamedGroupIds([])
+    } else {
+      resetBoardState(CARD_IDS)
+    }
+    setSubmitMsg(null)
+    markTutorialDone(sessionKey)
+    const vp = viewportRef.current
+    setView(defaultView(vp.width, vp.height))
+  }, [resetBoardState, sessionKey])
+
+  const tutorial = useTutorial({
+    placements,
+    groups,
+    openCardId,
+    pinnedIds,
+    busy: draggingId !== null,
+    onFinish: endTutorialBoard,
+  })
+  const {
+    gateRef,
+    activeRef: tutorialActiveRef,
+    onBoardRef: tutorialBoardRef,
+    start: startTutorial,
+    complete: completeTutorialStep,
+    showHint: showTutorialHint,
+  } = tutorial
+
+  const cards = useMemo(
+    () => localizeCards(tutorial.onBoard ? TUTORIAL_SOURCES : cardSources, lang),
+    [lang, tutorial.onBoard],
+  )
+
   // --- Draft autosave (lib/draft.ts) ----------------------------------------------------
   useEffect(() => {
     // No saving while the resume question is open: it would only refresh the timestamp and
-    // thus extend the expiry of someone else's draft.
-    if (resumeAsk) return
+    // thus extend the expiry of someone else's draft. The tutorial board is never saved.
+    if (resumeAsk || tutorial.active) return
     const t = window.setTimeout(() => {
       // An untouched board clears the storage instead of writing an empty draft — otherwise the
       // reset of "Done — next person" would immediately write one back.
@@ -497,7 +622,7 @@ export function SortingView({ sessionKey }: SortingViewProps) {
       else saveDraft(sessionKey, { placements, groups, pinnedIds, frontOrder }, CARD_IDS)
     }, DRAFT_SAVE_DELAY)
     return () => window.clearTimeout(t)
-  }, [sessionKey, placements, groups, pinnedIds, frontOrder, resumeAsk])
+  }, [sessionKey, placements, groups, pinnedIds, frontOrder, resumeAsk, tutorial.active])
 
   // Immediate save when the page is hidden: iOS recycles the tab after screen lock before the
   // debounce above fires, and `beforeunload` is unreliable there.
@@ -509,7 +634,7 @@ export function SortingView({ sessionKey }: SortingViewProps) {
      */
     const flush = () => {
       // See the autosave effect above.
-      if (resumeAskRef.current) return
+      if (resumeAskRef.current || tutorialActiveRef.current) return
       const placements = placementsRef.current
       if (groupsRef.current.length === 0 && placements.every((p) => !p.onCanvas)) return
       saveDraft(
@@ -537,7 +662,7 @@ export function SortingView({ sessionKey }: SortingViewProps) {
       window.removeEventListener('pagehide', flush)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [sessionKey])
+  }, [sessionKey, tutorialActiveRef])
 
   /**
    * Minimum zoom for the current viewport.
@@ -604,6 +729,10 @@ export function SortingView({ sessionKey }: SortingViewProps) {
         setView(defaultView(vp.width, vp.height))
         return
       }
+      if (tutorialBoardRef.current) {
+        setView(tutorialViewFor(vp.width, vp.height))
+        return
+      }
       setView((v) => {
         const scale = clampScale(v.scale)
         const p = clampPan(v.panX, v.panY, scale)
@@ -615,7 +744,7 @@ export function SortingView({ sessionKey }: SortingViewProps) {
     update()
     window.addEventListener('resize', update)
     return () => window.removeEventListener('resize', update)
-  }, [clampScale, clampPan])
+  }, [clampScale, clampPan, tutorialBoardRef])
 
   /**
    * Maps a client (screen) position to world coordinates under the current view.
@@ -645,6 +774,8 @@ export function SortingView({ sessionKey }: SortingViewProps) {
    */
   const zoomAround = useCallback(
     (clientX: number, clientY: number, factor: number) => {
+      // The tutorial keeps its view fixed.
+      if (tutorialActiveRef.current) return
       const rect = canvasRef.current?.getBoundingClientRect()
       if (!rect) return
       const cx = clientX - rect.left
@@ -658,7 +789,7 @@ export function SortingView({ sessionKey }: SortingViewProps) {
         return { scale, panX: p.x, panY: p.y }
       })
     },
-    [clampPan, clampScale],
+    [clampPan, clampScale, tutorialActiveRef],
   )
 
   /**
@@ -705,6 +836,72 @@ export function SortingView({ sessionKey }: SortingViewProps) {
   }, [])
 
   /**
+   * Starts the tutorial on the practice board. From the menu, the current board is saved and set
+   * aside first and comes back at the end; otherwise the board is fresh anyway.
+   *
+   * @param {boolean} fromMenu Whether the start came from the menu.
+   * @returns {void}
+   */
+  const launchTutorial = useCallback(
+    (fromMenu: boolean) => {
+      cancelInteractions()
+      tutorialDueRef.current = false
+      if (fromMenu) {
+        const board: SortDraft = {
+          placements: placementsRef.current,
+          groups: groupsRef.current,
+          pinnedIds: pinnedRef.current,
+          frontOrder: frontOrderRef.current,
+        }
+        stashRef.current = board
+        // The autosave pauses during the tutorial, so secure the board now.
+        if (board.groups.length > 0 || board.placements.some((p) => p.onCanvas)) {
+          saveDraft(sessionKey, board, CARD_IDS)
+        }
+      } else {
+        stashRef.current = null
+      }
+      resetBoardState(TUTORIAL_IDS)
+      setSubmitMsg(null)
+      setHandover('none')
+      setMenuOpen(false)
+      closeHelp()
+      const vp = viewportRef.current
+      setView(tutorialViewFor(vp.width, vp.height))
+      startTutorial()
+    },
+    [cancelInteractions, resetBoardState, closeHelp, sessionKey, startTutorial],
+  )
+
+  // Loads the session's tutorial setting and starts the tutorial on a fresh board.
+  useEffect(() => {
+    let active = true
+    getSession(sessionKey)
+      .then((s) => {
+        if (!active) return
+        setSessionTutorial(s.tutorial)
+        if (s.tutorial && tutorialDueRef.current) launchTutorial(false)
+      })
+      .catch(() => {
+        if (active) setSessionTutorial(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [sessionKey, launchTutorial])
+
+  /**
+   * Starts the tutorial for a fresh board if the session asks for it; while the setting is still
+   * loading, the request is kept for when it arrives.
+   *
+   * @returns {void}
+   */
+  const requestTutorial = useCallback(() => {
+    if (sessionTutorial === true) launchTutorial(false)
+    else if (sessionTutorial === null) tutorialDueRef.current = true
+  }, [sessionTutorial, launchTutorial])
+
+  /**
    * Mouse pan: follows the pointer from the pan start.
    *
    * @param {PointerEvent} e Window pointer move.
@@ -743,6 +940,7 @@ export function SortingView({ sessionKey }: SortingViewProps) {
    */
   const beginPan = useCallback(
     (e: ReactPointerEvent) => {
+      if (tutorialActiveRef.current) return
       e.preventDefault()
       const v = viewRef.current
       panStartRef.current = { clientX: e.clientX, clientY: e.clientY, panX: v.panX, panY: v.panY }
@@ -754,7 +952,7 @@ export function SortingView({ sessionKey }: SortingViewProps) {
       window.addEventListener('pointerup', handlePanUp, { signal })
       window.addEventListener('pointercancel', handlePanUp, { signal })
     },
-    [handlePanMove, handlePanUp],
+    [handlePanMove, handlePanUp, tutorialActiveRef],
   )
 
   /**
@@ -804,7 +1002,7 @@ export function SortingView({ sessionKey }: SortingViewProps) {
    */
   const startGesture = useCallback(() => {
     const pts = [...pointersRef.current.values()]
-    if (pts.length < 2) return
+    if (pts.length < 2 || tutorialActiveRef.current) return
     cancelInteractions()
     const [a, b] = pts
     const v = viewRef.current
@@ -820,7 +1018,7 @@ export function SortingView({ sessionKey }: SortingViewProps) {
     const controller = new AbortController()
     gestureAbortRef.current = controller
     window.addEventListener('pointermove', handleGestureMove, { signal: controller.signal })
-  }, [cancelInteractions, handleGestureMove])
+  }, [cancelInteractions, handleGestureMove, tutorialActiveRef])
 
   /**
    * Viewport-level pointer down (bubbles up after the card, frame and background handlers):
@@ -965,11 +1163,16 @@ export function SortingView({ sessionKey }: SortingViewProps) {
    * @param {string} cardId Card to toggle.
    * @returns {void}
    */
-  const togglePin = useCallback((cardId: string) => {
-    setPinnedIds((prev) =>
-      prev.includes(cardId) ? prev.filter((id) => id !== cardId) : [...prev, cardId],
-    )
-  }, [])
+  const togglePin = useCallback(
+    (cardId: string) => {
+      const gate = gateRef.current
+      if (gate && !gate.pin.includes(cardId)) return
+      setPinnedIds((prev) =>
+        prev.includes(cardId) ? prev.filter((id) => id !== cardId) : [...prev, cardId],
+      )
+    },
+    [gateRef],
+  )
 
   /**
    * Recomputes the group of every placed card against a new set of frames.
@@ -1002,13 +1205,16 @@ export function SortingView({ sessionKey }: SortingViewProps) {
         const dx = e.clientX - it.startClientX
         const dy = e.clientY - it.startClientY
         if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return
+        // In the tutorial a card that may only be tapped stays a tap.
+        const gate = gateRef.current
+        if (gate && !gate.drag.includes(it.cardId)) return
         it.dragging = true
         setDraggingId(it.cardId)
       }
       const world = toWorld(e.clientX, e.clientY)
       setPosition(it.cardId, world.x - it.grabX, world.y - it.grabY)
     },
-    [toWorld, setPosition],
+    [toWorld, setPosition, gateRef],
   )
 
   /**
@@ -1021,7 +1227,8 @@ export function SortingView({ sessionKey }: SortingViewProps) {
     const it = interactionRef.current
     if (it && !it.dragging && !it.fromStack) {
       const id = it.cardId
-      if (!pinnedRef.current.includes(id)) {
+      const gate = gateRef.current
+      if (!pinnedRef.current.includes(id) && (!gate || gate.tap.includes(id))) {
         setOpenCardId((prev) => (prev === id ? null : id))
       }
     }
@@ -1029,7 +1236,7 @@ export function SortingView({ sessionKey }: SortingViewProps) {
     setDraggingId(null)
     abortRef.current?.abort()
     abortRef.current = null
-  }, [])
+  }, [gateRef])
 
   /**
    * Starts a press on a card. A card from the stack is placed under the pointer and dragged
@@ -1044,6 +1251,15 @@ export function SortingView({ sessionKey }: SortingViewProps) {
     (cardId: string, e: ReactPointerEvent, fromStack: boolean) => {
       // The right mouse button belongs to the canvas pan.
       if (e.pointerType === 'mouse' && e.button !== 0) return
+      const gate = gateRef.current
+      if (
+        gate &&
+        (fromStack
+          ? gate.draw !== cardId
+          : !gate.drag.includes(cardId) && !gate.tap.includes(cardId))
+      ) {
+        return
+      }
       e.preventDefault()
       bringToFront(cardId)
       const world = toWorld(e.clientX, e.clientY)
@@ -1089,10 +1305,20 @@ export function SortingView({ sessionKey }: SortingViewProps) {
       window.addEventListener('pointerup', handleUp, { signal })
       window.addEventListener('pointercancel', handleUp, { signal })
     },
-    [toWorld, placements, handleMove, handleUp, bringToFront],
+    [toWorld, placements, handleMove, handleUp, bringToFront, gateRef],
   )
 
   // --- Frame drawing ---------------------------------------------------
+
+  /**
+   * Area frames may be drawn in: the whole board, or the area the tutorial step allows.
+   *
+   * @returns {Rect} Bounds, world px.
+   */
+  const frameBounds = useCallback(
+    () => gateRef.current?.frame?.bounds ?? WORLD_RECT,
+    [gateRef],
+  )
 
   /**
    * Updates the draft frame between the start point and the pointer.
@@ -1104,17 +1330,17 @@ export function SortingView({ sessionKey }: SortingViewProps) {
     (e: PointerEvent) => {
       const start = frameStartRef.current
       if (!start) return
-      const cur = toWorld(e.clientX, e.clientY)
-      const cx = clamp(cur.x, WORLD.width)
-      const cy = clamp(cur.y, WORLD.height)
-      setDraftFrame(rectFromPoints(start.x, start.y, cx, cy))
+      const raw = toWorld(e.clientX, e.clientY)
+      const cur = clampToRect(raw.x, raw.y, frameBounds())
+      setDraftFrame(rectFromPoints(start.x, start.y, cur.x, cur.y))
     },
-    [toWorld],
+    [toWorld, frameBounds],
   )
 
   /**
    * Finishes frame drawing: creates an unnamed group with the next color if the frame is at
-   * least `MIN_FRAME_SIZE` and overlaps no other frame; otherwise discards it.
+   * least `MIN_FRAME_SIZE` and overlaps no other frame; otherwise discards it. In the tutorial
+   * it must also enclose the step's card.
    *
    * @param {PointerEvent} e Window pointer up/cancel.
    * @returns {void}
@@ -1123,17 +1349,17 @@ export function SortingView({ sessionKey }: SortingViewProps) {
     (e: PointerEvent) => {
       const start = frameStartRef.current
       if (start) {
-        const cur = toWorld(e.clientX, e.clientY)
-        const rect = rectFromPoints(
-          start.x,
-          start.y,
-          clamp(cur.x, WORLD.width),
-          clamp(cur.y, WORLD.height),
-        )
+        const raw = toWorld(e.clientX, e.clientY)
+        const cur = clampToRect(raw.x, raw.y, frameBounds())
+        const rect = rectFromPoints(start.x, start.y, cur.x, cur.y)
         const existing = groupsRef.current
         const bigEnough = rect.width >= MIN_FRAME_SIZE && rect.height >= MIN_FRAME_SIZE
         const overlaps = existing.some((g) => rectsOverlap(rect, g))
-        if (bigEnough && !overlaps) {
+        const rule = gateRef.current?.frame
+        const target = rule && placementsRef.current.find((p) => p.cardId === rule.mustContain)
+        const missesTarget = !!rule && !(target && cardCenterInside(target, rect))
+        if (bigEnough && missesTarget) showTutorialHint('frameMiss')
+        if (bigEnough && !overlaps && !missesTarget) {
           const newGroup: Group = {
             id: `group-${Date.now()}`,
             name: '',
@@ -1149,7 +1375,7 @@ export function SortingView({ sessionKey }: SortingViewProps) {
       frameAbortRef.current?.abort()
       frameAbortRef.current = null
     },
-    [toWorld, reassignAll],
+    [toWorld, reassignAll, frameBounds, gateRef, showTutorialHint],
   )
 
   /**
@@ -1166,9 +1392,12 @@ export function SortingView({ sessionKey }: SortingViewProps) {
       } else if (pointersRef.current.size >= 1 || gestureRef.current) {
         return
       }
+      const gate = gateRef.current
+      if (gate && !gate.frame) return
       e.preventDefault()
       closeOpen()
-      const start = toWorld(e.clientX, e.clientY)
+      const raw = toWorld(e.clientX, e.clientY)
+      const start = clampToRect(raw.x, raw.y, frameBounds())
       frameStartRef.current = start
       setDraftFrame({ x: start.x, y: start.y, width: 0, height: 0 })
 
@@ -1180,7 +1409,7 @@ export function SortingView({ sessionKey }: SortingViewProps) {
       window.addEventListener('pointerup', handleFrameUp, { signal })
       window.addEventListener('pointercancel', handleFrameUp, { signal })
     },
-    [toWorld, closeOpen, handleFrameMove, handleFrameUp],
+    [toWorld, closeOpen, handleFrameMove, handleFrameUp, gateRef, frameBounds],
   )
 
   /**
@@ -1190,30 +1419,30 @@ export function SortingView({ sessionKey }: SortingViewProps) {
    * @param {string} name New name, untrimmed.
    * @returns {void}
    */
-  const renameGroup = useCallback((id: string, name: string) => {
-    setGroups((prev) => prev.map((g) => (g.id === id ? { ...g, name } : g)))
-    if (name.trim() !== '') {
-      setUnnamedGroupIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev))
-    }
-  }, [])
+  const renameGroup = useCallback(
+    (id: string, name: string) => {
+      const gate = gateRef.current
+      if (gate && !gate.rename) return
+      setGroups((prev) => prev.map((g) => (g.id === id ? { ...g, name } : g)))
+      if (name.trim() !== '') {
+        setUnnamedGroupIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev))
+      }
+    },
+    [gateRef],
+  )
 
   /**
-   * Validates and submits the sorting.
+   * Checks the board before a submit: every card must lie in a group and every used group must
+   * be named. On failure it shows the hint and highlights unnamed frames.
    *
-   * Every card must lie in a group and every used group must be named; otherwise a hint is
-   * shown and unnamed frames are highlighted. Sent in relative coordinates with the own receipt,
-   * so a resubmit updates the same submission.
-   *
-   * @returns {Promise<void>}
+   * @returns {boolean} `true` if the board may be submitted.
    */
-  const handleSubmit = useCallback(async () => {
-    if (msgTimerRef.current) clearTimeout(msgTimerRef.current)
-
+  const validateBoard = useCallback((): boolean => {
     const ungrouped = placements.filter((p) => p.groupId === null).length
     if (ungrouped > 0) {
       setSubmitMsg({ text: t.sort.msg.ungrouped(ungrouped), kind: 'error' })
       msgTimerRef.current = window.setTimeout(() => setSubmitMsg(null), 4000)
-      return
+      return false
     }
 
     const usedGroupIds = new Set(placements.map((p) => p.groupId))
@@ -1222,9 +1451,29 @@ export function SortingView({ sessionKey }: SortingViewProps) {
       setUnnamedGroupIds(unnamed.map((g) => g.id))
       setSubmitMsg({ text: t.sort.msg.unnamed(unnamed.length), kind: 'error' })
       msgTimerRef.current = window.setTimeout(() => setSubmitMsg(null), 4000)
-      return
+      return false
     }
     setUnnamedGroupIds([])
+    return true
+  }, [placements, groups, t])
+
+  /**
+   * Validates and submits the sorting (see {@link validateBoard}). Sent in relative coordinates
+   * with the own receipt, so a resubmit updates the same submission. In the tutorial a valid
+   * board only completes the step; nothing is sent.
+   *
+   * @returns {Promise<void>}
+   */
+  const handleSubmit = useCallback(async () => {
+    const gate = gateRef.current
+    if (gate && !gate.submit) return
+    if (msgTimerRef.current) clearTimeout(msgTimerRef.current)
+    setSubmitMsg(null)
+    if (!validateBoard()) return
+    if (tutorialActiveRef.current) {
+      completeTutorialStep()
+      return
+    }
 
     try {
       // Trim names, otherwise " " would count as a name in the analysis.
@@ -1253,29 +1502,36 @@ export function SortingView({ sessionKey }: SortingViewProps) {
     }
 
     msgTimerRef.current = window.setTimeout(() => setSubmitMsg(null), 4000)
-  }, [placements, groups, sessionKey, lang, t])
+  }, [
+    placements,
+    groups,
+    sessionKey,
+    lang,
+    t,
+    validateBoard,
+    gateRef,
+    tutorialActiveRef,
+    completeTutorialStep,
+  ])
 
   /**
-   * Resets the board to the start state and drops receipt and draft of this session.
+   * Resets the board to the start state and drops receipt, draft and tutorial flag of this
+   * session.
    *
    * @returns {void}
    */
   const clearBoard = useCallback(() => {
     clearReceipt(sessionKey)
     clearDraft(sessionKey)
-    setPlacements(initialPlacements())
-    setGroups([])
-    setPinnedIds([])
-    setFrontOrder([])
-    setOpenCardId(null)
-    setDraftFrame(null)
-    setUnnamedGroupIds([])
+    clearTutorialDone(sessionKey)
+    resetBoardState(CARD_IDS)
     const vp = viewportRef.current
     setView(defaultView(vp.width, vp.height))
-  }, [sessionKey])
+  }, [sessionKey, resetBoardState])
 
   /**
-   * "Done — next person": clears the board for the next student on the same device.
+   * "Done — next person": clears the board for the next student on the same device, starting
+   * with the tutorial if the session asks for it.
    *
    * @returns {void}
    */
@@ -1285,7 +1541,8 @@ export function SortingView({ sessionKey }: SortingViewProps) {
     setSubmitMsg({ text: t.sort.msg.readyForNext, kind: 'success' })
     if (msgTimerRef.current) clearTimeout(msgTimerRef.current)
     msgTimerRef.current = window.setTimeout(() => setSubmitMsg(null), 4000)
-  }, [clearBoard, t])
+    requestTutorial()
+  }, [clearBoard, t, requestTutorial])
 
   /**
    * Declines the stored draft and starts empty. Also drops the receipt, otherwise the next
@@ -1296,7 +1553,8 @@ export function SortingView({ sessionKey }: SortingViewProps) {
   const startFresh = useCallback(() => {
     clearBoard()
     setResumeAsk(false)
-  }, [clearBoard])
+    requestTutorial()
+  }, [clearBoard, requestTutorial])
 
   /**
    * Keeps sorting after a submit; the receipt is kept, so the next submit updates the same
@@ -1318,11 +1576,12 @@ export function SortingView({ sessionKey }: SortingViewProps) {
    */
   const deleteGroup = useCallback(
     (id: string) => {
+      if (gateRef.current) return
       const remaining = groupsRef.current.filter((g) => g.id !== id)
       setGroups(remaining)
       reassignAll(remaining)
     },
-    [reassignAll],
+    [reassignAll, gateRef],
   )
 
   // --- Frame move / resize ----------------------------------
@@ -1402,6 +1661,8 @@ export function SortingView({ sessionKey }: SortingViewProps) {
       // Pass right click / second finger on to the canvas (no stopPropagation).
       if (e.pointerType === 'mouse' && e.button !== 0) return
       if (e.pointerType !== 'mouse' && pointersRef.current.size >= 1) return
+      // Frames stay where they are during the tutorial.
+      if (gateRef.current) return
       e.preventDefault()
       const g = groupsRef.current.find((x) => x.id === groupId)
       if (!g) return
@@ -1429,11 +1690,16 @@ export function SortingView({ sessionKey }: SortingViewProps) {
       window.addEventListener('pointerup', handleGroupUp, { signal })
       window.addEventListener('pointercancel', handleGroupUp, { signal })
     },
-    [toWorld, closeOpen, handleGroupMove, handleGroupUp],
+    [toWorld, closeOpen, handleGroupMove, handleGroupUp, gateRef],
   )
 
+  const appClasses = ['app']
+  if (tutorial.active) appClasses.push('app--tutorial')
+  if (tutorial.step?.id === 'submit') appClasses.push('app--tour-names')
+  if (initialDue && sessionTutorial === null) appClasses.push('app--stack-pending')
+
   return (
-    <main className="app">
+    <main className={appClasses.join(' ')}>
       {resumeAsk && restored && (
         <div className="resume" role="dialog" aria-modal="true" aria-labelledby="resume-title">
           <div className="resume__box">
@@ -1475,6 +1741,15 @@ export function SortingView({ sessionKey }: SortingViewProps) {
         </div>
         {menuOpen && (
           <nav className="menu">
+            <button
+              type="button"
+              className="menu__item"
+              disabled={tutorial.active}
+              onClick={() => launchTutorial(true)}
+            >
+              {t.menu.tutorial}
+            </button>
+            <hr className="menu__sep" />
             <a className="menu__item" href="?anlegen">
               {t.menu.create}
             </a>
@@ -1583,6 +1858,18 @@ export function SortingView({ sessionKey }: SortingViewProps) {
         onDeleteGroup={deleteGroup}
         onTogglePin={togglePin}
       />
+      {tutorial.step && (
+        <TutorialOverlay
+          step={tutorial.step}
+          stepIndex={tutorial.stepIndex}
+          spots={tutorial.spots}
+          dragging={draggingId}
+          view={view}
+          celebrating={tutorial.celebrating}
+          hint={tutorial.hint}
+          onNext={tutorial.next}
+        />
+      )}
       <div className="canvas-zoom">
         <button
           type="button"

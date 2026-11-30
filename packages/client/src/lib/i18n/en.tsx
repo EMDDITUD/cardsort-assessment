@@ -37,6 +37,7 @@ export const en: Dict = {
     legal: 'Legal notice & privacy',
     source: 'Source code (AGPL)',
     language: 'Language',
+    tutorial: 'Start tutorial',
   },
 
   sort: {
@@ -106,6 +107,60 @@ export const en: Dict = {
     placeholder: (index: number) => `Group ${index}`,
     nameLabel: 'Group name',
     delete: 'Delete group',
+  },
+
+  tutorial: {
+    title: 'Quick introduction',
+    progress: (step: number, total: number) => `Step ${step} of ${total}`,
+    steps: {
+      drawFirst: (
+        <>
+          This is the <strong>card stack</strong>. Drag the top card into the marked area.
+        </>
+      ),
+      drawSecond: <>Drag the next card into the area next to it.</>,
+      openFirst: (
+        <>
+          <strong>Tap</strong> a card to read its text.
+        </>
+      ),
+      pinFirst: (
+        <>
+          Tap the <strong>pin</strong> to keep the text open.
+        </>
+      ),
+      openSecond: <>Now open the second card as well.</>,
+      goal: (
+        <>
+          Next, you will sort cards into <strong>groups</strong>: cards that are similar go
+          together.
+        </>
+      ),
+      frameFirst: (
+        <>
+          A group is a frame. <strong>Drag</strong> on the empty area to draw a frame around the
+          first card.
+        </>
+      ),
+      frameSecond: <>Now create a second group around the other card.</>,
+      drawThird: <>Drag the last card from the stack into one of the two groups.</>,
+      submit: (
+        <>
+          Give both groups a <strong>name</strong>, then tap “Submit”.
+        </>
+      ),
+      finish: (
+        <>
+          <strong>Well done!</strong> You know everything you need. Your actual task comes next.
+        </>
+      ),
+    },
+    next: 'Next',
+    toTask: 'To the task',
+    praise: ['Great!', 'Well done!', 'Nice!', 'Exactly!', 'Perfect!'],
+    hint: {
+      frameMiss: 'The frame has to enclose the card. Try again.',
+    },
   },
   dash: {
     back: '← to the sorting view',

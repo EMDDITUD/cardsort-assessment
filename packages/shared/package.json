@@ -10,6 +10,7 @@
     "./cooccurrence": "./cooccurrence.ts",
     "./analysis": "./analysis.ts",
     "./cards.json": "./cards.json",
+    "./tutorial-cards.json": "./tutorial-cards.json",
     "./schemas.json": "./schemas.json",
     "./name-markers.json": "./name-markers.json"
   },

@@ -1,0 +1,252 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLang } from '../../lib/i18n'
+import { TUTORIAL_PROGRESS_STEPS } from '../../lib/tutorial'
+import type { TutorialHint, TutorialStep, TutorialTarget } from '../../lib/tutorial'
+import { measureTarget, mergeBoxes, pad, round, roundedRectPath } from './geometry'
+import type { Box, View } from './geometry'
+
+/** Space between a highlighted element and the edge of its cut-out, screen px. */
+const HOLE_PAD = 8
+
+/** Corner radius of the cut-outs, screen px. */
+const HOLE_RADIUS = 12
+
+/** Minimum distance of the text box from the viewport edge and from its anchor, screen px. */
+const BOX_MARGIN = 12
+const BOX_GAP = 18
+
+/**
+ * Measured geometry of one frame.
+ *
+ * @property {number} vw Viewport width.
+ * @property {number} vh Viewport height.
+ * @property {Box[]} holes Merged cut-outs, padded.
+ * @property {Box[]} markers Drop zones to draw dashed.
+ * @property {{ left: number; top: number } | null} box Position of the text box.
+ */
+interface Layout {
+  vw: number
+  vh: number
+  holes: Box[]
+  markers: Box[]
+  box: { left: number; top: number } | null
+}
+
+/**
+ * Places the text box below its anchor, else above, else beside it; always inside the viewport.
+ * Without an anchor it is centered.
+ *
+ * @param {Box | null} anchor Anchor rectangle.
+ * @param {number} w Box width.
+ * @param {number} h Box height.
+ * @param {number} vw Viewport width.
+ * @param {number} vh Viewport height.
+ * @returns {{ left: number; top: number }} Box position.
+ */
+function placeBox(anchor: Box | null, w: number, h: number, vw: number, vh: number) {
+  const clampTo = (v: number, max: number) => Math.max(BOX_MARGIN, Math.min(v, max - BOX_MARGIN))
+  if (!anchor) return { left: Math.round((vw - w) / 2), top: Math.round((vh - h) / 2) }
+  const left = clampTo(anchor.x + anchor.w / 2 - w / 2, vw - w)
+  if (anchor.y + anchor.h + BOX_GAP + h <= vh - BOX_MARGIN) {
+    return { left: Math.round(left), top: Math.round(anchor.y + anchor.h + BOX_GAP) }
+  }
+  if (anchor.y - BOX_GAP - h >= BOX_MARGIN) {
+    return { left: Math.round(left), top: Math.round(anchor.y - BOX_GAP - h) }
+  }
+  const top = clampTo(anchor.y + anchor.h / 2 - h / 2, vh - h)
+  const side =
+    anchor.x - BOX_GAP - w >= BOX_MARGIN
+      ? anchor.x - BOX_GAP - w
+      : Math.min(anchor.x + anchor.w + BOX_GAP, vw - w - BOX_MARGIN)
+  return { left: Math.round(side), top: Math.round(top) }
+}
+
+/**
+ * @property {TutorialStep} step Current step.
+ * @property {number} stepIndex Index of the step.
+ * @property {TutorialTarget[]} spots Highlighted areas right now.
+ * @property {string | null} dragging Card being dragged; it gets a cut-out of its own.
+ * @property {View} view Viewport transform of the board.
+ * @property {boolean} celebrating Whether the step was just completed.
+ * @property {TutorialHint | null} hint Hint after a failed attempt.
+ * @property {() => void} onNext Continues a button step.
+ */
+interface Props {
+  step: TutorialStep
+  stepIndex: number
+  spots: TutorialTarget[]
+  dragging: string | null
+  view: View
+  celebrating: boolean
+  hint: TutorialHint | null
+  onNext: () => void
+}
+
+/**
+ * Tutorial overlay above the sorting view: dims everything except the highlighted areas and
+ * shows the text box of the current step.
+ *
+ * The shade is one SVG path cut with the even-odd rule. Its filled part catches pointers, the
+ * cut-outs let them through to the board. Targets are re-measured every animation frame, so the
+ * cut-outs follow opening cards, a dragged card and layout changes.
+ *
+ * @param {Props} props Component props.
+ * @param {TutorialStep} props.step Current step.
+ * @param {number} props.stepIndex Index of the step.
+ * @param {TutorialTarget[]} props.spots Highlighted areas.
+ * @param {string | null} props.dragging Card being dragged.
+ * @param {View} props.view Viewport transform.
+ * @param {boolean} props.celebrating Whether the step was just completed.
+ * @param {TutorialHint | null} props.hint Hint after a failed attempt.
+ * @param {() => void} props.onNext Continues a button step.
+ * @returns {JSX.Element} The overlay.
+ */
+export function TutorialOverlay({
+  step,
+  stepIndex,
+  spots,
+  dragging,
+  view,
+  celebrating,
+  hint,
+  onNext,
+}: Props) {
+  const { t } = useLang()
+  const boxRef = useRef<HTMLDivElement>(null)
+  const [layout, setLayout] = useState<Layout | null>(null)
+
+  // Inputs of the measuring loop, which runs outside React's render cycle.
+  const inputRef = useRef({ spots, anchor: step.anchor, dragging, view })
+  useLayoutEffect(() => {
+    inputRef.current = { spots, anchor: step.anchor, dragging, view }
+  })
+
+  useEffect(() => {
+    let frame = 0
+    let last = ''
+    /**
+     * Measures all targets and the text box; updates the layout only when something moved.
+     *
+     * @returns {void}
+     */
+    const tick = () => {
+      const { spots, anchor, dragging, view } = inputRef.current
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      const lit = spots.flatMap((target) => measureTarget(target, view))
+      if (dragging) {
+        lit.push(...measureTarget({ kind: 'el', selector: `[data-card-id="${dragging}"]` }, view))
+      }
+      const holes = mergeBoxes(lit.map((b) => pad(b, HOLE_PAD))).map(round)
+      const markers = spots
+        .filter((target) => target.kind === 'world' && target.marker)
+        .flatMap((target) => measureTarget(target, view))
+        .map(round)
+      const anchorBox = anchor ? (measureTarget(anchor, view)[0] ?? null) : null
+      const el = boxRef.current
+      const box = el
+        ? placeBox(anchorBox && pad(anchorBox, HOLE_PAD), el.offsetWidth, el.offsetHeight, vw, vh)
+        : null
+      const next: Layout = { vw, vh, holes, markers, box }
+      const key = JSON.stringify(next)
+      if (key !== last) {
+        last = key
+        setLayout(next)
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [])
+
+  const isFinish = step.id === 'finish'
+  const praise = t.tutorial.praise[stepIndex % t.tutorial.praise.length]
+
+  return (
+    <div className="tour">
+      {layout && (
+        <svg
+          className="tour__shade"
+          width={layout.vw}
+          height={layout.vh}
+          viewBox={`0 0 ${layout.vw} ${layout.vh}`}
+          aria-hidden="true"
+        >
+          <path
+            className="tour__dim"
+            d={
+              `M0,0H${layout.vw}V${layout.vh}H0Z` +
+              layout.holes.map((h) => roundedRectPath(h, HOLE_RADIUS)).join('')
+            }
+          />
+          {layout.markers.map((m, i) => (
+            <rect
+              key={`m${i}`}
+              className="tour__marker"
+              x={m.x}
+              y={m.y}
+              width={m.w}
+              height={m.h}
+              rx={HOLE_RADIUS}
+            />
+          ))}
+          {layout.holes.map((h, i) => (
+            <rect
+              key={`h${i}`}
+              className="tour__ring"
+              x={h.x}
+              y={h.y}
+              width={h.w}
+              height={h.h}
+              rx={Math.min(HOLE_RADIUS, h.w / 2, h.h / 2)}
+            />
+          ))}
+        </svg>
+      )}
+
+      <div
+        ref={boxRef}
+        className="tour__box"
+        role="dialog"
+        aria-label={t.tutorial.title}
+        aria-live="polite"
+        style={layout?.box ? { left: layout.box.left, top: layout.box.top } : { opacity: 0 }}
+      >
+        {!isFinish && (
+          <div
+            className="tour__dots"
+            role="img"
+            aria-label={t.tutorial.progress(stepIndex + 1, TUTORIAL_PROGRESS_STEPS)}
+          >
+            {Array.from({ length: TUTORIAL_PROGRESS_STEPS }, (_, i) => (
+              <span
+                key={i}
+                className={`tour__dot${
+                  i < stepIndex || (i === stepIndex && celebrating) ? ' is-done' : ''
+                }${i === stepIndex ? ' is-current' : ''}`}
+              />
+            ))}
+          </div>
+        )}
+        {celebrating ? (
+          <p key={`praise-${stepIndex}`} className="tour__praise">
+            <span className="tour__check" aria-hidden="true">
+              ✓
+            </span>
+            {praise}
+          </p>
+        ) : (
+          <p key={`text-${stepIndex}`} className="tour__text">
+            {t.tutorial.steps[step.id]}
+          </p>
+        )}
+        {hint && !celebrating && <p className="tour__hint">{t.tutorial.hint[hint]}</p>}
+        {step.advance === 'button' && (
+          <button type="button" className="btn-submit tour__next" onClick={onNext}>
+            {isFinish ? t.tutorial.toTask : t.tutorial.next}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { TutorialHint, TutorialStepId } from '../tutorial'
 
 /**
  * Class data of a session as shown in the admin view header.
@@ -40,6 +41,7 @@ export const de = {
     legal: 'Impressum & Datenschutz',
     source: 'Quellcode (AGPL)',
     language: 'Sprache',
+    tutorial: 'Tutorial starten',
   },
 
   sort: {
@@ -146,6 +148,69 @@ export const de = {
     placeholder: (index: number) => `Gruppe ${index}`,
     nameLabel: 'Gruppenname',
     delete: 'Gruppe löschen',
+  },
+
+  tutorial: {
+    title: 'Kurze Einführung',
+    /**
+     * Accessible label of the progress dots.
+     *
+     * @param {number} step 1-based current step.
+     * @param {number} total Number of steps.
+     * @returns {string} Label.
+     */
+    progress: (step: number, total: number) => `Schritt ${step} von ${total}`,
+    steps: {
+      drawFirst: (
+        <>
+          Das ist der <strong>Kartenstapel</strong>. Ziehe die oberste Karte in das markierte
+          Feld.
+        </>
+      ),
+      drawSecond: <>Ziehe die nächste Karte in das Feld daneben.</>,
+      openFirst: (
+        <>
+          <strong>Tippe</strong> eine Karte an, um ihren Text zu lesen.
+        </>
+      ),
+      pinFirst: (
+        <>
+          Tippe auf die <strong>Nadel</strong>, damit der Text offen bleibt.
+        </>
+      ),
+      openSecond: <>Öffne jetzt auch die zweite Karte.</>,
+      goal: (
+        <>
+          Gleich geht es darum, Karten in <strong>Gruppen</strong> zu ordnen: Was sich ähnelt,
+          kommt zusammen.
+        </>
+      ),
+      frameFirst: (
+        <>
+          Eine Gruppe ist ein Rahmen. <strong>Ziehe</strong> auf der freien Fläche einen Rahmen
+          um die erste Karte.
+        </>
+      ),
+      frameSecond: <>Erstelle jetzt eine zweite Gruppe um die andere Karte.</>,
+      drawThird: <>Ziehe die letzte Karte vom Stapel in eine der beiden Gruppen.</>,
+      submit: (
+        <>
+          Gib beiden Gruppen einen <strong>Namen</strong> und tippe dann auf „Absenden".
+        </>
+      ),
+      finish: (
+        <>
+          <strong>Geschafft!</strong> Jetzt kennst du alles. Gleich kommt deine eigentliche
+          Aufgabe.
+        </>
+      ),
+    } as Record<TutorialStepId, ReactNode>,
+    next: 'Weiter',
+    toTask: 'Zur Aufgabe',
+    praise: ['Super!', 'Gut gemacht!', 'Klasse!', 'Genau so!', 'Prima!'],
+    hint: {
+      frameMiss: 'Der Rahmen muss die Karte umschließen. Versuch es noch einmal.',
+    } as Record<TutorialHint, string>,
   },
 
   // --- Dashboards (admin, master, analysis) ---

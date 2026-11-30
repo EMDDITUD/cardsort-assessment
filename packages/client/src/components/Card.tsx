@@ -74,7 +74,12 @@ export function Card({
   } as CSSProperties
 
   return (
-    <div className={classes.join(' ')} style={rootStyle} onPointerDown={onPointerDown}>
+    <div
+      className={classes.join(' ')}
+      style={rootStyle}
+      data-card-id={card.id}
+      onPointerDown={onPointerDown}
+    >
       <div className="card__body" style={color ? { borderColor: color } : undefined}>
         <img className="card__img" src={card.image} alt="" draggable={false} />
         {/* Text always in the DOM: clipped by CSS when closed, slides out when open. */}
