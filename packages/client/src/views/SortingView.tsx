@@ -40,7 +40,8 @@ import '../tutorial.css'
  * {@link View}, pointers map back with `toWorld`. Pointer modes: card drag/tap (`beginDrag`),
  * frame drawing (`beginFrameDraw`), frame move/resize (`beginGroupInteraction`), plus pan/pinch.
  * Group assignment is geometric and live ({@link groupAt}); the state is autosaved as a draft
- * and submitted in relative coordinates.
+ * and submitted in relative coordinates. While the tutorial runs, the handlers first ask its gate
+ * (see `lib/tutorial.ts`).
  */
 
 /** Card set in file order; also the order of the stack. */
@@ -437,7 +438,8 @@ function ageInMinutes(savedAt: string): number {
 
 /**
  * Renders the sorting view: task bar with menu and help, canvas with stack and frames, zoom
- * controls, submit and hand-over actions, and the resume dialog for a stored draft.
+ * controls, submit and hand-over actions, the resume dialog for a stored draft, and the tutorial
+ * with its task reveal.
  *
  * @param {SortingViewProps} props Component props.
  * @param {string} props.sessionKey Session the sorting is submitted to.

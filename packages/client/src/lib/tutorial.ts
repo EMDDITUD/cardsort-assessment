@@ -18,6 +18,7 @@ export const TUTORIAL_SOURCES = tutorialData as CardSource[]
 /** Ids of the practice cards, in stack order. */
 export const TUTORIAL_IDS = TUTORIAL_SOURCES.map((c) => c.id)
 
+/** Practice cards by role: the first and second get a group each, the third joins one. */
 const [FIRST, SECOND, THIRD] = TUTORIAL_IDS
 
 /** Center of the board, world px; the tutorial layout is symmetric around it. */
@@ -317,8 +318,13 @@ function grouped(id: string) {
   }
 }
 
+/** The card stack. */
 const STACK = el('.stack')
+
+/** Pin button of the first card. */
 const PIN_FIRST = el(`[data-card-id="${FIRST}"] .card__pin`)
+
+/** Drop zones and frame-drawing areas of the first and second card. */
 const [ZONE_1, ZONE_2] = TUTORIAL_LAYOUT.zones
 const [AREA_1, AREA_2] = TUTORIAL_LAYOUT.areas
 
