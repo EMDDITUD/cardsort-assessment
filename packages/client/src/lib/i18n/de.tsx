@@ -207,6 +207,9 @@ export const de = {
     } as Record<TutorialStepId, ReactNode>,
     next: 'Weiter',
     toTask: 'Zur Aufgabe',
+    taskBack: 'Aufgabe',
+    reveal: 'Aufgabe aufdecken',
+    understood: 'Verstanden',
     praise: ['Super!', 'Gut gemacht!', 'Klasse!', 'Genau so!', 'Prima!'],
     hint: {
       frameMiss: 'Der Rahmen muss die Karte umschließen. Versuch es noch einmal.',

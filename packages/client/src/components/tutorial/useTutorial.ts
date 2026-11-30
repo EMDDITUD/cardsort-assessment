@@ -70,7 +70,8 @@ function runAt(index: number): Run {
  * Board steps complete by themselves once their rule holds after a drop, followed by a short
  * celebration with everything blocked; button steps wait for {@link next}, the submit step for
  * {@link complete} from a valid submit. The sorting view owns the board: it loads the practice
- * cards before {@link start} and restores its own state in `onFinish`.
+ * cards before {@link start} and restores its own state in `onFinish`; the task reveal follows
+ * on the restored board until {@link endReveal}.
  *
  * @param {Options} options Board state and callbacks.
  * @param {TutorialSnapshot['placements']} options.placements Current placements.
@@ -81,7 +82,7 @@ function runAt(index: number): Run {
  * @param {() => void} options.onFinish Restores the real board when the practice ends.
  * @returns {object} `active`, `phase`, `onBoard` (practice cards in use), `step`, `stepIndex`,
  *   `spots`, `intro`, `celebrating`, `hint`, `gate` plus the refs `gateRef`, `activeRef`, `onBoardRef` for
- *   event handlers, and the actions `start`, `complete`, `next`, `showHint`.
+ *   event handlers, and the actions `start`, `complete`, `next`, `endReveal`, `showHint`.
  */
 export function useTutorial({
   placements,
@@ -148,7 +149,8 @@ export function useTutorial({
   }, [])
 
   /**
-   * Continues a button step: the next step, or after the last one the end of the practice.
+   * Continues a button step: the next step, or after the last one the end of the practice and
+   * the task reveal.
    *
    * @returns {void}
    */
@@ -159,8 +161,15 @@ export function useTutorial({
       return
     }
     onFinish()
-    setRun(null)
+    setRun({ ...run, phase: 'reveal', intro: false, celebrating: false })
   }, [run, onFinish])
+
+  /**
+   * Ends the tutorial once the task card has reached its place.
+   *
+   * @returns {void}
+   */
+  const endReveal = useCallback(() => setRun(null), [])
 
   /**
    * Shows a hint in the text box for a few seconds.
@@ -219,6 +228,7 @@ export function useTutorial({
     start,
     complete,
     next,
+    endReveal,
     showHint,
   }
 }

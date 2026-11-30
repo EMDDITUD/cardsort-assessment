@@ -30,6 +30,7 @@ import {
   tutorialFitScale,
 } from '../lib/tutorial'
 import { Canvas } from '../components/Canvas'
+import { TaskReveal } from '../components/tutorial/TaskReveal'
 import { TutorialOverlay } from '../components/tutorial/TutorialOverlay'
 import { useTutorial } from '../components/tutorial/useTutorial'
 import '../tutorial.css'
@@ -1871,6 +1872,7 @@ export function SortingView({ sessionKey }: SortingViewProps) {
           onNext={tutorial.next}
         />
       )}
+      {tutorial.phase === 'reveal' && <TaskReveal onDone={tutorial.endReveal} />}
       <div className="canvas-zoom">
         <button
           type="button"

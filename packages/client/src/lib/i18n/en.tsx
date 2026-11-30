@@ -157,6 +157,9 @@ export const en: Dict = {
     },
     next: 'Next',
     toTask: 'To the task',
+    taskBack: 'Task',
+    reveal: 'Reveal the task',
+    understood: 'Got it',
     praise: ['Great!', 'Well done!', 'Nice!', 'Exactly!', 'Perfect!'],
     hint: {
       frameMiss: 'The frame has to enclose the card. Try again.',

@@ -61,6 +61,17 @@ const HAND = (
 )
 
 /**
+ * Pointer icon of the gestures: pointing hand on touch devices, mouse cursor otherwise.
+ *
+ * @param {object} props Component props.
+ * @param {boolean} props.coarse Touch device.
+ * @returns {JSX.Element} The icon.
+ */
+export function PointerIcon({ coarse }: { coarse: boolean }) {
+  return coarse ? HAND : CURSOR
+}
+
+/**
  * @property {'drag' | 'frame' | 'tap'} kind Gesture to show.
  * @property {Box} from Start of a drag; target of frame and tap.
  * @property {Box | null} to End of a drag.
@@ -238,7 +249,7 @@ export function Gesture({ kind, from, to, coarse }: Props) {
       {kind === 'frame' && <div ref={extraRef} className="tour__ghost-frame" />}
       {kind === 'tap' && <div ref={extraRef} className="tour__ripple" />}
       <div ref={pointerRef} className={`tour__pointer${coarse ? ' tour__pointer--hand' : ''}`}>
-        {coarse ? HAND : CURSOR}
+        <PointerIcon coarse={coarse} />
       </div>
     </div>
   )

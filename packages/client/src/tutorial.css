@@ -305,3 +305,224 @@
     display: none;
   }
 }
+
+/* === Aufgaben-Enthüllung (TaskReveal) ================================= */
+/* Die Vorderseite ist eine vergrößerte Aufgaben-Pille (Schrift, Innenabstand und Rand im selben
+   Verhältnis zur Breite wie .app__task bei 360 px), damit die geschrumpfte Karte wie sie landet. */
+.reveal {
+  --reveal-w: min(600px, 88vw);
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.reveal__shade {
+  position: absolute;
+  inset: 0;
+  background: rgb(14 26 20 / 58%);
+  touch-action: none;
+}
+
+.reveal__card {
+  position: relative;
+  width: var(--reveal-w);
+  animation: reveal-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes reveal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
+.reveal__inner {
+  display: grid;
+  transform: perspective(1400px) rotateY(0deg);
+  transform-style: preserve-3d;
+  transition: transform 0.75s cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+
+.reveal__card.is-flipped .reveal__inner {
+  transform: perspective(1400px) rotateY(180deg);
+}
+
+.reveal__face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+
+.reveal__back {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(var(--reveal-w) * 0.42);
+  padding: 0;
+  border: none;
+  font: inherit;
+  color: #fff;
+  background: radial-gradient(circle at 30% 20%, #43a047, var(--brand-dark));
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.reveal__back::before {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  border: 2px dashed rgb(255 255 255 / 45%);
+  border-radius: calc(var(--radius-lg) - 4px);
+}
+
+.reveal__title {
+  font-size: calc(var(--reveal-w) * 0.11);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.reveal__tap {
+  position: absolute;
+  right: 20%;
+  bottom: 22%;
+  width: 0;
+  height: 0;
+}
+
+.reveal__pointer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 35%));
+  animation: reveal-tap 1.7s ease-in-out infinite;
+}
+
+.reveal__pointer svg {
+  position: absolute;
+  display: block;
+  left: -2px;
+  top: -2px;
+}
+
+.reveal__pointer--hand svg {
+  left: -16px;
+  top: -1px;
+}
+
+.reveal__ripple {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  opacity: 0;
+  animation: reveal-ripple 1.7s ease-out infinite;
+}
+
+@keyframes reveal-tap {
+  0%,
+  100% {
+    transform: translate(24px, 28px);
+  }
+  35%,
+  55%,
+  80% {
+    transform: translate(0, 0);
+  }
+  45% {
+    transform: translate(0, 0) scale(0.82);
+  }
+}
+
+@keyframes reveal-ripple {
+  0%,
+  44% {
+    transform: scale(0);
+    opacity: 0;
+  }
+  46% {
+    transform: scale(0.2);
+    opacity: 0.8;
+  }
+  80%,
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+.reveal__front {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: calc(var(--reveal-w) * 0.04);
+  padding: calc(var(--reveal-w) * 0.03) calc(var(--reveal-w) * 0.042);
+  background: var(--surface);
+  border-left: calc(var(--reveal-w) * 0.011) solid var(--brand);
+  transform: rotateY(180deg);
+}
+
+.reveal__task {
+  margin: 0;
+  color: var(--ink);
+  font-size: calc(var(--reveal-w) * 0.042);
+  line-height: 1.4;
+}
+
+.reveal__task strong {
+  font-weight: 700;
+}
+
+.reveal__ok {
+  align-self: flex-end;
+}
+
+/* Ohne Bewegung: Überblenden statt Umdrehen; die Aufgabe springt ohne Flug an ihren Platz. */
+@media (prefers-reduced-motion: reduce) {
+  .reveal__card,
+  .reveal__pointer,
+  .reveal__ripple {
+    animation: none;
+  }
+
+  .reveal__ripple {
+    display: none;
+  }
+
+  .reveal__inner,
+  .reveal__card.is-flipped .reveal__inner,
+  .reveal__front {
+    transform: none;
+  }
+
+  .reveal__back,
+  .reveal__front {
+    transition: opacity 0.3s;
+  }
+
+  .reveal__front {
+    opacity: 0;
+  }
+
+  .reveal__card.is-flipped .reveal__front {
+    opacity: 1;
+  }
+
+  .reveal__card.is-flipped .reveal__back {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .reveal__card {
+    transition: opacity 0.3s;
+  }
+}
