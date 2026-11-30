@@ -21,6 +21,7 @@ import { compareSessions } from '@sortiertool/shared/analysis'
  * @property {string} ml_vorwissen Prior ML knowledge.
  * @property {string | null} bundesland Federal state.
  * @property {string | null} note Teacher's note.
+ * @property {number} tutorial `1` if learners went through the tutorial first, else `0`.
  * @property {string} created_at ISO creation timestamp.
  * @property {number} submission_count Included submissions.
  * @property {number} excluded_count Submissions after closing.
@@ -37,6 +38,7 @@ interface OverviewRow {
   ml_vorwissen: string
   bundesland: string | null
   note: string | null
+  tutorial: number
   created_at: string
   submission_count: number
   excluded_count: number
@@ -64,7 +66,7 @@ function overviewRows(): OverviewRow[] {
   return db
     .prepare(
       `SELECT s.id, s.session_key, s.status, s.closed_at, s.card_set_version, s.klassenstufe,
-              s.schulform, s.ml_vorwissen, s.bundesland, s.note, s.created_at,
+              s.schulform, s.ml_vorwissen, s.bundesland, s.note, s.tutorial, s.created_at,
               COUNT(CASE WHEN ${INCLUDED_JOIN} THEN 1 END) AS submission_count,
               COUNT(CASE WHEN ${EXCLUDED_JOIN} THEN 1 END) AS excluded_count,
               -- bewusst UNGEFILTERT: „letzte Aktivität" ist ein Betriebssignal
@@ -115,6 +117,7 @@ function publicSession(r: OverviewRow) {
     mlVorwissen: r.ml_vorwissen,
     bundesland: r.bundesland,
     note: r.note,
+    tutorial: r.tutorial === 1,
     createdAt: r.created_at,
     submissionCount: r.submission_count,
     excludedCount: r.excluded_count,
@@ -129,6 +132,7 @@ const SESSIONS_CSV_HEADER = [
   'schulform',
   'mlVorwissen',
   'bundesland',
+  'tutorial',
   'status',
   'abgeschlossenAm',
   'abgaben',
@@ -159,6 +163,7 @@ function buildSessionsCsv(rows: OverviewRow[]): string {
       r.schulform,
       r.ml_vorwissen,
       r.bundesland,
+      r.tutorial,
       r.status,
       r.closed_at,
       r.submission_count,

@@ -34,6 +34,7 @@ db.exec(`
     ml_vorwissen     TEXT NOT NULL,
     bundesland       TEXT,
     note             TEXT,
+    tutorial         INTEGER NOT NULL DEFAULT 0,
     created_at       TEXT NOT NULL,
     updated_at       TEXT NOT NULL
   );
@@ -68,6 +69,11 @@ const sessionColumns = db.prepare('PRAGMA table_info(sessions)').all() as { name
 // (dashboard/export).
 if (!sessionColumns.some((c) => c.name === 'closed_at')) {
   db.exec('ALTER TABLE sessions ADD COLUMN closed_at TEXT;')
+}
+
+// tutorial 1 = learners go through the tutorial before sorting (opt-in, default off).
+if (!sessionColumns.some((c) => c.name === 'tutorial')) {
+  db.exec('ALTER TABLE sessions ADD COLUMN tutorial INTEGER NOT NULL DEFAULT 0;')
 }
 
 // --- Versioned migrations -----------------------------------------------------------

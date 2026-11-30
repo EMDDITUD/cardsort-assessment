@@ -18,6 +18,7 @@ import { CARD_SET_VERSION } from '../cards'
  * @property {string} [bundesland] Federal state.
  * @property {string} [note] Free-text note of the teacher.
  * @property {string} [adminKey] Self-chosen admin key; generated if empty.
+ * @property {boolean} [tutorial] Whether learners go through the tutorial first; default off.
  */
 interface CreateBody {
   klassenstufe: string
@@ -26,6 +27,7 @@ interface CreateBody {
   bundesland?: string
   note?: string
   adminKey?: string
+  tutorial?: boolean
 }
 
 /** Fastify validation schema of {@link CreateBody}. */
@@ -41,6 +43,7 @@ const createSchema = {
       bundesland: { type: 'string' },
       note: { type: 'string' },
       adminKey: { type: 'string' },
+      tutorial: { type: 'boolean' },
     },
   },
 }
@@ -137,7 +140,7 @@ export const sessionRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
     '/api/sessions',
     { schema: createSchema },
     async (req, reply) => {
-      const { klassenstufe, schulform, mlVorwissen, bundesland, note } = req.body
+      const { klassenstufe, schulform, mlVorwissen, bundesland, note, tutorial } = req.body
       const id = randomUUID()
       const now = new Date().toISOString()
 
@@ -171,8 +174,9 @@ export const sessionRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
       db.prepare(
         `INSERT INTO sessions
            (id, session_key, admin_key, status, card_set_version,
-            klassenstufe, schulform, ml_vorwissen, bundesland, note, created_at, updated_at)
-         VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?)`,
+            klassenstufe, schulform, ml_vorwissen, bundesland, note, tutorial, created_at,
+            updated_at)
+         VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         id,
         sessionKey,
@@ -183,6 +187,7 @@ export const sessionRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
         mlVorwissen,
         bundesland ?? null,
         note ?? null,
+        tutorial ? 1 : 0,
         now,
         now,
       )
@@ -192,20 +197,27 @@ export const sessionRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
   )
 
   /**
-   * GET /api/sessions/:key — checks a session key before joining.
+   * GET /api/sessions/:key — checks a session key before joining; also tells the sorting view
+   * whether to start the tutorial.
    *
-   * @returns {object} `{ status, cardSetVersion }`; `404 not_found`.
+   * @returns {object} `{ status, cardSetVersion, tutorial }`; `404 not_found`.
    */
   app.get<{ Params: { key: string } }>(
     '/api/sessions/:key',
     async (req, reply) => {
       const row = db
-        .prepare('SELECT status, card_set_version FROM sessions WHERE session_key = ?')
+        .prepare(
+          'SELECT status, card_set_version, tutorial FROM sessions WHERE session_key = ?',
+        )
         .get(req.params.key) as
-        | { status: string; card_set_version: string }
+        | { status: string; card_set_version: string; tutorial: number }
         | undefined
       if (!row) return reply.code(404).send({ error: 'not_found' })
-      return { status: row.status, cardSetVersion: row.card_set_version }
+      return {
+        status: row.status,
+        cardSetVersion: row.card_set_version,
+        tutorial: row.tutorial === 1,
+      }
     },
   )
 

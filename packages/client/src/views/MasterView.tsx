@@ -227,6 +227,7 @@ export function MasterView({ masterToken }: { masterToken: string }) {
               <th>{t.master.col.schulform}</th>
               <th>{t.master.col.mlVorwissen}</th>
               <th>{t.master.col.bundesland}</th>
+              <th>{t.master.col.tutorial}</th>
               <th>{t.master.col.status}</th>
               <th title={t.master.submissionsTitle}>{t.master.col.submissions}</th>
               <th>{t.master.col.created}</th>
@@ -258,6 +259,7 @@ export function MasterView({ masterToken }: { masterToken: string }) {
                 <td>{s.schulform}</td>
                 <td>{s.mlVorwissen}</td>
                 <td>{s.bundesland ?? '—'}</td>
+                <td>{t.master.yesNo(s.tutorial)}</td>
                 <td title={s.closedAt ? t.master.closedOn(formatDate(s.closedAt, lang)) : undefined}>
                   {s.status === 'open' ? t.master.open : t.master.closed}
                 </td>

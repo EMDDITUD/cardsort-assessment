@@ -29,6 +29,7 @@ export interface CreatedSession {
  * @property {string} [bundesland] Federal state.
  * @property {string} [note] Free note.
  * @property {string} [adminKey] Self-chosen admin key; empty = the server generates one.
+ * @property {boolean} [tutorial] Whether learners go through the tutorial before sorting.
  */
 export interface ClassInfo {
   klassenstufe: string
@@ -37,6 +38,7 @@ export interface ClassInfo {
   bundesland?: string
   note?: string
   adminKey?: string
+  tutorial?: boolean
 }
 
 /**
@@ -53,6 +55,7 @@ export interface ClassInfo {
  * @property {string} mlVorwissen Prior ML knowledge.
  * @property {string | null} bundesland Federal state.
  * @property {string | null} note Free note.
+ * @property {boolean} tutorial Whether learners go through the tutorial before sorting.
  * @property {string} createdAt ISO creation time.
  * @property {string} updatedAt ISO time of the last change.
  */
@@ -68,6 +71,7 @@ export interface AdminSession {
   mlVorwissen: string
   bundesland: string | null
   note: string | null
+  tutorial: boolean
   createdAt: string
   updatedAt: string
 }
@@ -159,17 +163,19 @@ export async function createSession(info: ClassInfo): Promise<CreatedSession> {
  *
  * @property {'open' | 'closed'} status Whether submissions still count.
  * @property {string} cardSetVersion Card-set version of the session.
+ * @property {boolean} tutorial Whether the sorting view starts with the tutorial.
  */
 export interface PublicSession {
   status: 'open' | 'closed'
   cardSetVersion: string
+  tutorial: boolean
 }
 
 /**
  * `GET /api/sessions/:key` — checks a session key.
  *
  * @param {string} sessionKey Session key.
- * @returns {Promise<PublicSession>} Status and card-set version.
+ * @returns {Promise<PublicSession>} Status, card-set version and tutorial setting.
  * @throws {ApiError} `404` for an unknown key.
  */
 export async function getSession(sessionKey: string): Promise<PublicSession> {
@@ -331,6 +337,7 @@ export function exportJsonUrl(adminKey: string, kind: JsonKind = 'raw'): string 
  * @property {string} mlVorwissen Prior ML knowledge.
  * @property {string | null} bundesland Federal state.
  * @property {string | null} note Free note.
+ * @property {boolean} tutorial Whether learners went through the tutorial before sorting.
  * @property {string} createdAt ISO creation time.
  * @property {number} submissionCount Counted submissions.
  * @property {number} excludedCount Submissions received after closing.
@@ -347,6 +354,7 @@ export interface MasterSession {
   mlVorwissen: string
   bundesland: string | null
   note: string | null
+  tutorial: boolean
   createdAt: string
   submissionCount: number
   excludedCount: number

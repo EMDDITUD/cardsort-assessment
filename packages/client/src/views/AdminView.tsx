@@ -159,7 +159,8 @@ export function AdminView({ adminKey }: { adminKey: string }) {
       </p>
       <p className="muted">{t.admin.keyHint(<code>{s.adminKey}</code>)}</p>
       <p className="muted">
-        {t.admin.classInfo(s)} · {t.admin.cardSet(s.cardSetVersion)}
+        {t.admin.classInfo(s)} · {t.admin.tutorial(s.tutorial)} ·{' '}
+        {t.admin.cardSet(s.cardSetVersion)}
       </p>
 
       <div className="actions">

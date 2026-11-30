@@ -20,6 +20,7 @@ import { withMeta } from '../csv'
  * @property {string} ml_vorwissen Prior ML knowledge.
  * @property {string | null} bundesland Federal state.
  * @property {string | null} note Teacher's note.
+ * @property {number} tutorial `1` if learners go through the tutorial first, else `0`.
  * @property {string} created_at ISO creation timestamp.
  * @property {string} updated_at ISO timestamp of the last change.
  */
@@ -35,6 +36,7 @@ interface SessionRow {
   ml_vorwissen: string
   bundesland: string | null
   note: string | null
+  tutorial: number
   created_at: string
   updated_at: string
 }
@@ -49,7 +51,7 @@ function findSessionByAdminKey(adminKey: string): SessionRow | undefined {
   return db
     .prepare(
       `SELECT id, session_key, admin_key, status, closed_at, card_set_version, klassenstufe,
-              schulform, ml_vorwissen, bundesland, note, created_at, updated_at
+              schulform, ml_vorwissen, bundesland, note, tutorial, created_at, updated_at
        FROM sessions WHERE admin_key = ? COLLATE NOCASE`,
     )
     .get(adminKey) as SessionRow | undefined
@@ -74,6 +76,7 @@ function publicSession(s: SessionRow) {
     mlVorwissen: s.ml_vorwissen,
     bundesland: s.bundesland,
     note: s.note,
+    tutorial: s.tutorial === 1,
     createdAt: s.created_at,
     updatedAt: s.updated_at,
   }

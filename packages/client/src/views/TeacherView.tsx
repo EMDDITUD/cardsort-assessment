@@ -39,6 +39,7 @@ export function TeacherView() {
   const [note, setNote] = useState('')
   const [eigenerKey, setEigenerKey] = useState(false)
   const [adminKey, setAdminKey] = useState('')
+  const [tutorial, setTutorial] = useState(false)
   const [result, setResult] = useState<CreatedSession | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -62,6 +63,7 @@ export function TeacherView() {
         bundesland: bundesland || undefined,
         note: note || undefined,
         adminKey: (eigenerKey && adminKey.trim()) || undefined,
+        tutorial,
       })
       setResult(created)
     } catch (err) {
@@ -155,6 +157,15 @@ export function TeacherView() {
         <label>
           Notiz (optional, keine personenbezogenen Daten)
           <input value={note} onChange={(e) => setNote(e.target.value)} />
+        </label>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={tutorial}
+            onChange={(e) => setTutorial(e.target.checked)}
+          />
+          Tutorial vor dem Sortieren anzeigen (Schüler:innen probieren die Bedienung einmal an
+          drei Übungskarten aus)
         </label>
         <label className="checkbox">
           <input

@@ -152,6 +152,7 @@ export const en: Dict = {
     csvNames: 'CSV · group names',
     jsonGroups: 'JSON · groups per submission',
     cardSet: (v: string) => `Card set ${v}`,
+    tutorial: (on: boolean) => (on ? 'with tutorial' : 'without tutorial'),
     cardSetOutdated:
       'This session was run with an older card set. The analysis uses the current card set — individual cards may since have changed wording, been reclassified or been removed.',
     submissionsTitle: (n: number) => `Submissions (${n})`,
@@ -179,6 +180,7 @@ export const en: Dict = {
       schulform: 'School type',
       mlVorwissen: 'ML prior knowledge',
       bundesland: 'Federal state',
+      tutorial: 'Tutorial',
       status: 'Status',
       submissions: 'Submissions',
       created: 'Created',
@@ -186,6 +188,7 @@ export const en: Dict = {
       note: 'Note',
     },
     select: (key: string) => `Select session ${key}`,
+    yesNo: (value: boolean) => (value ? 'yes' : 'no'),
     selectAll: 'Select all filtered sessions',
     submissionsTitle: 'counted up to the closing date',
     excludedTitle: 'received after closing — not counted',

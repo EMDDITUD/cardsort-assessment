@@ -232,6 +232,13 @@ export const de = {
      * @returns {string} Label.
      */
     cardSet: (v: string) => `Kartensatz ${v}`,
+    /**
+     * Tutorial setting of the session.
+     *
+     * @param {boolean} on Whether the tutorial is enabled.
+     * @returns {string} Label.
+     */
+    tutorial: (on: boolean): string => (on ? 'mit Tutorial' : 'ohne Tutorial'),
     cardSetOutdated:
       'Diese Sitzung wurde mit einem älteren Kartensatz durchgeführt. Die Auswertung nutzt den aktuellen Kartensatz — einzelne Karten können inzwischen anders lauten, anders eingeordnet sein oder fehlen.',
     /**
@@ -279,6 +286,7 @@ export const de = {
       schulform: 'Schulform',
       mlVorwissen: 'ML-Vorwissen',
       bundesland: 'Bundesland',
+      tutorial: 'Tutorial',
       status: 'Status',
       submissions: 'Abgaben',
       created: 'Angelegt',
@@ -292,6 +300,13 @@ export const de = {
      * @returns {string} Label.
      */
     select: (key: string) => `Sitzung ${key} auswählen`,
+    /**
+     * Yes/no cell of a boolean column.
+     *
+     * @param {boolean} value Cell value.
+     * @returns {string} "ja" or "nein".
+     */
+    yesNo: (value: boolean): string => (value ? 'ja' : 'nein'),
     selectAll: 'Alle gefilterten Sitzungen auswählen',
     submissionsTitle: 'gezählt bis zum Abschluss-Stichtag',
     excludedTitle: 'nach dem Abschluss eingegangen — zählen nicht mit',
