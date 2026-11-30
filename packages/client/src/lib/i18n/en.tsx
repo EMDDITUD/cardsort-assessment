@@ -132,26 +132,32 @@ export const en: Dict = {
       openSecond: <>Now open the second card as well.</>,
       goal: (
         <>
-          Next, you will sort cards into <strong>groups</strong>: cards that are similar go
-          together.
+          The aim of this task is to sort <strong>similar</strong> cards into shared{' '}
+          <strong>groups</strong>.
         </>
       ),
       frameFirst: (
         <>
-          A group is a frame. <strong>Drag</strong> on the empty area to draw a frame around the
-          first card.
+          Each group is shown as a frame. <strong>Drag</strong> on the empty area to draw a frame
+          around the first card.
         </>
       ),
       frameSecond: <>Now create a second group around the other card.</>,
       drawThird: <>Drag the last card from the stack into one of the two groups.</>,
+      names: (
+        <>
+          Every group needs a <strong>name</strong>. You enter it at the top of the frame.
+        </>
+      ),
       submit: (
         <>
-          Give both groups a <strong>name</strong>, then tap “Submit”.
+          Once every card is in a group and every group has a name, tap{' '}
+          <strong>“Submit”</strong>.
         </>
       ),
       finish: (
         <>
-          <strong>Well done!</strong> You know everything you need. Your actual task comes next.
+          <strong>Done!</strong> Now for the actual task.
         </>
       ),
     },
@@ -160,7 +166,6 @@ export const en: Dict = {
     taskBack: 'Task',
     reveal: 'Reveal the task',
     understood: 'Got it',
-    praise: ['Great!', 'Well done!', 'Nice!', 'Exactly!', 'Perfect!'],
     hint: {
       frameMiss: 'The frame has to enclose the card. Try again.',
     },

@@ -4,14 +4,14 @@ import { TUTORIAL_PROGRESS_STEPS } from '../../lib/tutorial'
 import type { TutorialHint, TutorialStep, TutorialTarget } from '../../lib/tutorial'
 import {
   centerOf,
-  curveControl,
-  edgePoint,
+  guideCurve,
   measureTarget,
   mergeBoxes,
   pad,
   rectOf,
   round,
   roundedRectPath,
+  unionOf,
 } from './geometry'
 import type { Box, View } from './geometry'
 import { Confetti } from './Confetti'
@@ -36,28 +36,31 @@ const BOX_GAP = 18
 /**
  * Measured geometry of one frame.
  *
+ * @property {number} stepIndex Step the geometry was measured for.
  * @property {number} vw Viewport width.
  * @property {number} vh Viewport height.
  * @property {Box[]} holes Merged cut-outs, padded.
  * @property {Box[]} markers Drop zones to draw dashed.
  * @property {{ left: number; top: number } | null} box Position of the text box.
- * @property {Box | null} anchor Anchor of the text box; origin of the step's confetti.
+ * @property {Box | null} burst Origin area of the step's confetti.
  * @property {string | null} arrow SVG path of the step's arrow.
  * @property {{ from: Box; to: Box | null } | null} gesture Measured targets of the gesture.
  */
 interface Layout {
+  stepIndex: number
   vw: number
   vh: number
   holes: Box[]
   markers: Box[]
   box: { left: number; top: number } | null
-  anchor: Box | null
+  burst: Box | null
   arrow: string | null
   gesture: { from: Box; to: Box | null } | null
 }
 
 /**
- * Curved arrow from one rectangle to another, ending just outside the target's cut-out.
+ * Curved arrow from one rectangle to another (see {@link guideCurve}), ending just outside the
+ * target's cut-out.
  *
  * @param {Box} from Start rectangle.
  * @param {Box} to Target rectangle.
@@ -65,27 +68,37 @@ interface Layout {
  * @returns {string} SVG path.
  */
 function arrowPath(from: Box, to: Box, fromGap: number): string {
-  const a = edgePoint(from, centerOf(to), fromGap)
-  const b = edgePoint(to, centerOf(from), HOLE_PAD + ARROW_GAP)
-  const c = curveControl(a, b)
+  const { a, c, b } = guideCurve(from, to, { from: fromGap, to: HOLE_PAD + ARROW_GAP })
   const r = Math.round
   return `M${r(a.x)},${r(a.y)} Q${r(c.x)},${r(c.y)} ${r(b.x)},${r(b.y)}`
 }
 
 /**
  * Places the text box below its anchor, else above, else beside it; always inside the viewport.
- * Without an anchor it is centered.
+ * With `leftFirst` it goes left of the anchor, top-aligned, if there is room. Without an anchor
+ * it is centered.
  *
  * @param {Box | null} anchor Anchor rectangle.
  * @param {number} w Box width.
  * @param {number} h Box height.
  * @param {number} vw Viewport width.
  * @param {number} vh Viewport height.
+ * @param {boolean} leftFirst Prefer the place left of the anchor.
  * @returns {{ left: number; top: number }} Box position.
  */
-function placeBox(anchor: Box | null, w: number, h: number, vw: number, vh: number) {
+function placeBox(
+  anchor: Box | null,
+  w: number,
+  h: number,
+  vw: number,
+  vh: number,
+  leftFirst: boolean,
+) {
   const clampTo = (v: number, max: number) => Math.max(BOX_MARGIN, Math.min(v, max - BOX_MARGIN))
   if (!anchor) return { left: Math.round((vw - w) / 2), top: Math.round((vh - h) / 2) }
+  if (leftFirst && anchor.x - BOX_GAP - w >= BOX_MARGIN) {
+    return { left: Math.round(anchor.x - BOX_GAP - w), top: Math.round(clampTo(anchor.y, vh - h)) }
+  }
   const left = clampTo(anchor.x + anchor.w / 2 - w / 2, vw - w)
   if (anchor.y + anchor.h + BOX_GAP + h <= vh - BOX_MARGIN) {
     return { left: Math.round(left), top: Math.round(anchor.y + anchor.h + BOX_GAP) }
@@ -129,8 +142,10 @@ interface Props {
  * shows the text box of the current step with its arrow, gesture and confetti.
  *
  * The shade is one SVG path cut with the even-odd rule. Its filled part catches pointers, the
- * cut-outs let them through to the board. Targets are re-measured every animation frame, so the
- * cut-outs follow opening cards, a dragged card and layout changes.
+ * cut-outs let them through to the board; button steps cover the cut-outs as well. Targets are
+ * re-measured every animation frame, so the cut-outs follow opening cards, a dragged card and
+ * layout changes. A completed step is acknowledged by confetti alone: the text box hides until
+ * the next step has been measured.
  *
  * @param {Props} props Component props.
  * @param {TutorialStep} props.step Current step.
@@ -158,12 +173,11 @@ export function TutorialOverlay({
   const { t } = useLang()
   const boxRef = useRef<HTMLDivElement>(null)
   const [layout, setLayout] = useState<Layout | null>(null)
-  const [coarse] = useState(() => window.matchMedia('(pointer: coarse)').matches)
 
   // Inputs of the measuring loop, which runs outside React's render cycle.
-  const inputRef = useRef({ step, spots, dragging, view })
+  const inputRef = useRef({ step, stepIndex, spots, dragging, view })
   useLayoutEffect(() => {
-    inputRef.current = { step, spots, dragging, view }
+    inputRef.current = { step, stepIndex, spots, dragging, view }
   })
 
   useEffect(() => {
@@ -175,8 +189,7 @@ export function TutorialOverlay({
      * @returns {void}
      */
     const tick = () => {
-      const { step, spots, dragging, view } = inputRef.current
-      const { anchor } = step
+      const { step, stepIndex, spots, dragging, view } = inputRef.current
       const vw = window.innerWidth
       const vh = window.innerHeight
       const lit = spots.flatMap((target) => measureTarget(target, view))
@@ -188,16 +201,26 @@ export function TutorialOverlay({
         .filter((target) => target.kind === 'world' && target.marker)
         .flatMap((target) => measureTarget(target, view))
         .map(round)
-      const anchorBox = anchor ? (measureTarget(anchor, view)[0] ?? null) : null
+      // All matches together (the fanned-out stack); the gesture starts on the first (top card).
+      const bounds = (target?: TutorialTarget) =>
+        target ? unionOf(measureTarget(target, view)) : null
+      const first = (target: TutorialTarget) => measureTarget(target, view)[0] ?? null
+      const anchorBox = bounds(step.anchor)
       const el = boxRef.current
       const box = el
-        ? placeBox(anchorBox && pad(anchorBox, HOLE_PAD), el.offsetWidth, el.offsetHeight, vw, vh)
+        ? placeBox(
+            anchorBox && pad(anchorBox, HOLE_PAD),
+            el.offsetWidth,
+            el.offsetHeight,
+            vw,
+            vh,
+            step.boxLeft === true,
+          )
         : null
-      const first = (target: TutorialTarget) => measureTarget(target, view)[0] ?? null
       let arrow: string | null = null
       if (step.arrow) {
-        const fromBox = step.arrow.from === 'box' ? (el && rectOf(el)) : first(step.arrow.from)
-        const toBox = first(step.arrow.to)
+        const fromBox = step.arrow.from === 'box' ? el && rectOf(el) : bounds(step.arrow.from)
+        const toBox = bounds(step.arrow.to)
         const fromGap = step.arrow.from === 'box' ? ARROW_GAP : HOLE_PAD + ARROW_GAP
         if (fromBox && toBox) arrow = arrowPath(fromBox, toBox, fromGap)
       }
@@ -207,13 +230,15 @@ export function TutorialOverlay({
         const to = step.gesture.to ? first(step.gesture.to) : null
         if (from && (to || !step.gesture.to)) gesture = { from: round(from), to: to && round(to) }
       }
+      const burst = bounds(step.burst ?? step.anchor)
       const next: Layout = {
+        stepIndex,
         vw,
         vh,
         holes,
         markers,
         box,
-        anchor: anchorBox && round(anchorBox),
+        burst: burst && round(burst),
         arrow,
         gesture,
       }
@@ -229,11 +254,11 @@ export function TutorialOverlay({
   }, [])
 
   const isFinish = step.id === 'finish'
-  const praise = t.tutorial.praise[stepIndex % t.tutorial.praise.length]
   // Guidance appears after the intro and pauses for the celebration; the gesture also while
   // the user drags, so it does not compete with the real card.
   const showArrow = !intro && !celebrating
   const showGesture = showArrow && dragging === null
+  const boxShown = !celebrating && layout?.stepIndex === stepIndex && layout.box !== null
 
   return (
     <div className="tour">
@@ -265,6 +290,9 @@ export function TutorialOverlay({
               layout.holes.map((h) => roundedRectPath(h, HOLE_RADIUS)).join('')
             }
           />
+          {step.advance === 'button' && (
+            <rect className="tour__block" width={layout.vw} height={layout.vh} />
+          )}
           {layout.markers.map((m, i) => (
             <rect
               key={`m${i}`}
@@ -294,18 +322,13 @@ export function TutorialOverlay({
       )}
 
       {showGesture && layout?.gesture && step.gesture && (
-        <Gesture
-          kind={step.gesture.kind}
-          from={layout.gesture.from}
-          to={layout.gesture.to}
-          coarse={coarse}
-        />
+        <Gesture kind={step.gesture.kind} from={layout.gesture.from} to={layout.gesture.to} />
       )}
-      {celebrating && layout?.anchor && (
+      {celebrating && layout?.burst && (
         <Confetti
           key={stepIndex}
-          x={centerOf(layout.anchor).x}
-          y={centerOf(layout.anchor).y}
+          x={centerOf(layout.burst).x}
+          y={centerOf(layout.burst).y}
           seed={stepIndex}
         />
       )}
@@ -315,11 +338,11 @@ export function TutorialOverlay({
 
       <div
         ref={boxRef}
-        className="tour__box"
+        className={`tour__box${boxShown ? '' : ' is-hidden'}`}
         role="dialog"
         aria-label={t.tutorial.title}
         aria-live="polite"
-        style={layout?.box ? { left: layout.box.left, top: layout.box.top } : { opacity: 0 }}
+        style={layout?.box ? { left: layout.box.left, top: layout.box.top } : undefined}
       >
         {!isFinish && (
           <div
@@ -330,26 +353,15 @@ export function TutorialOverlay({
             {Array.from({ length: TUTORIAL_PROGRESS_STEPS }, (_, i) => (
               <span
                 key={i}
-                className={`tour__dot${
-                  i < stepIndex || (i === stepIndex && celebrating) ? ' is-done' : ''
-                }${i === stepIndex ? ' is-current' : ''}`}
+                className={`tour__dot${i < stepIndex ? ' is-done' : ''}${
+                  i === stepIndex ? ' is-current' : ''
+                }`}
               />
             ))}
           </div>
         )}
-        {celebrating ? (
-          <p key={`praise-${stepIndex}`} className="tour__praise">
-            <span className="tour__check" aria-hidden="true">
-              ✓
-            </span>
-            {praise}
-          </p>
-        ) : (
-          <p key={`text-${stepIndex}`} className="tour__text">
-            {t.tutorial.steps[step.id]}
-          </p>
-        )}
-        {hint && !celebrating && <p className="tour__hint">{t.tutorial.hint[hint]}</p>}
+        <p className="tour__text">{t.tutorial.steps[step.id]}</p>
+        {hint && <p className="tour__hint">{t.tutorial.hint[hint]}</p>}
         {step.advance === 'button' && (
           <button type="button" className="btn-submit tour__next" onClick={onNext}>
             {isFinish ? t.tutorial.toTask : t.tutorial.next}

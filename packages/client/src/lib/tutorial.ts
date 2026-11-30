@@ -25,20 +25,26 @@ const [FIRST, SECOND, THIRD] = TUTORIAL_IDS
 const CENTER_X = WORLD.width / 2
 const CENTER_Y = WORLD.height / 2
 
-/** Horizontal distance of each drop zone's center from the board center, world px. */
-const ZONE_OFFSET = 2.7 * CARD_SIZE
+/**
+ * Width of an opened practice card, world px: image plus the narrowest text column, which short
+ * texts like those of the practice cards always get (see `Card.tsx`).
+ */
+const OPEN_WIDTH = CARD_SIZE + 150
 
-/** Edge length of a drop zone, world px. */
-const ZONE_SIZE = 1.9 * CARD_SIZE
+/** Free space around a card inside its frame-drawing area, world px. */
+const AREA_MARGIN = 0.75 * CARD_SIZE
+
+/** Gap between the two frame-drawing areas, so that one frame can never enclose both cards. */
+const AREA_GAP = 0.25 * CARD_SIZE
 
 /**
- * Frame-drawing areas: from `AREA_INNER` to `AREA_OUTER` left and right of the center, and
- * `AREA_HALF_HEIGHT` above and below it. Wide enough to frame a card lying anywhere in its zone,
- * and separated in the middle so that one frame can never enclose both cards.
+ * Horizontal distance of each card's resting place from the board center, world px: the opened
+ * first card and the closed second card fit side by side, each with its area around it.
  */
-const AREA_INNER = 0.4 * CARD_SIZE
-const AREA_OUTER = 4.8 * CARD_SIZE
-const AREA_HALF_HEIGHT = 2.1 * CARD_SIZE
+const CARD_OFFSET = (OPEN_WIDTH + 2 * AREA_MARGIN + AREA_GAP) / 2
+
+/** Edge length of a drop zone, world px. */
+const ZONE_SIZE = 1.8 * CARD_SIZE
 
 /**
  * Share of the viewport the tutorial layout may take up at most (width, height); the rest
@@ -60,39 +66,55 @@ function square(cx: number, cy: number, size: number): Rect {
 }
 
 /**
+ * Rectangle around a card's resting place: the card of the given width plus a margin.
+ *
+ * @param {number} cx Center x of the resting place (closed card).
+ * @param {number} width Card width.
+ * @param {number} margin Space on every side.
+ * @returns {Rect} The rectangle.
+ */
+function around(cx: number, width: number, margin: number): Rect {
+  return {
+    x: cx - CARD_SIZE / 2 - margin,
+    y: CENTER_Y - CARD_SIZE / 2 - margin,
+    width: width + 2 * margin,
+    height: CARD_SIZE + 2 * margin,
+  }
+}
+
+/**
  * Geometry of the tutorial board in world px.
  *
- * Opening and pinning the left card leaves a gap to the right card (open width 96 + at least
- * 150 px text, see `Card.tsx`).
+ * A card released in its drop zone glides to the zone's center (gate `drop`), so every later
+ * step finds the cards at known places: the frame areas lie evenly around the opened first card
+ * and the closed second card.
  *
  * @property {[Rect, Rect]} zones Drop zones of the first and second card.
  * @property {[Rect, Rect]} areas Areas in which the first and second frame may be drawn.
- * @property {Rect} extent Bounding box of everything, used to fit the view.
+ * @property {Rect} frameDemo Frame the gesture draws around the opened first card.
+ * @property {Rect} extent Bounding box of everything, including the opened second card; used to
+ *   fit the view.
  */
-export const TUTORIAL_LAYOUT: { zones: [Rect, Rect]; areas: [Rect, Rect]; extent: Rect } = {
+export const TUTORIAL_LAYOUT: {
+  zones: [Rect, Rect]
+  areas: [Rect, Rect]
+  frameDemo: Rect
+  extent: Rect
+} = {
   zones: [
-    square(CENTER_X - ZONE_OFFSET, CENTER_Y, ZONE_SIZE),
-    square(CENTER_X + ZONE_OFFSET, CENTER_Y, ZONE_SIZE),
+    square(CENTER_X - CARD_OFFSET, CENTER_Y, ZONE_SIZE),
+    square(CENTER_X + CARD_OFFSET, CENTER_Y, ZONE_SIZE),
   ],
   areas: [
-    {
-      x: CENTER_X - AREA_OUTER,
-      y: CENTER_Y - AREA_HALF_HEIGHT,
-      width: AREA_OUTER - AREA_INNER,
-      height: 2 * AREA_HALF_HEIGHT,
-    },
-    {
-      x: CENTER_X + AREA_INNER,
-      y: CENTER_Y - AREA_HALF_HEIGHT,
-      width: AREA_OUTER - AREA_INNER,
-      height: 2 * AREA_HALF_HEIGHT,
-    },
+    around(CENTER_X - CARD_OFFSET, OPEN_WIDTH, AREA_MARGIN),
+    around(CENTER_X + CARD_OFFSET, CARD_SIZE, AREA_MARGIN),
   ],
+  frameDemo: around(CENTER_X - CARD_OFFSET, OPEN_WIDTH, AREA_MARGIN / 2),
   extent: {
-    x: CENTER_X - AREA_OUTER,
-    y: CENTER_Y - AREA_HALF_HEIGHT,
-    width: 2 * AREA_OUTER,
-    height: 2 * AREA_HALF_HEIGHT,
+    x: CENTER_X - (CARD_OFFSET - CARD_SIZE / 2 + OPEN_WIDTH),
+    y: CENTER_Y - CARD_SIZE / 2 - AREA_MARGIN,
+    width: 2 * (CARD_OFFSET - CARD_SIZE / 2 + OPEN_WIDTH),
+    height: CARD_SIZE + 2 * AREA_MARGIN,
   },
 }
 
@@ -130,19 +152,18 @@ export type TutorialTarget =
  * @property {string[]} drag Placed cards that may be moved.
  * @property {string[]} tap Placed cards that may be opened or closed by tap.
  * @property {string[]} pin Cards whose pin button works.
+ * @property {{ card: string; zone: Rect } | null} drop Drop zone: the card, released with its
+ *   center inside, glides to the zone's center.
  * @property {{ bounds: Rect; mustContain: string } | null} frame Frame drawing: clamped to
  *   `bounds`, discarded unless it encloses the card `mustContain`.
- * @property {boolean} rename Whether group names may be edited.
- * @property {boolean} submit Whether the submit button works.
  */
 export interface TutorialGate {
   draw: string | null
   drag: string[]
   tap: string[]
   pin: string[]
+  drop: { card: string; zone: Rect } | null
   frame: { bounds: Rect; mustContain: string } | null
-  rename: boolean
-  submit: boolean
 }
 
 /** Gate that blocks everything: info steps, celebrations and the task reveal. */
@@ -151,9 +172,8 @@ export const CLOSED_GATE: TutorialGate = {
   drag: [],
   tap: [],
   pin: [],
+  drop: null,
   frame: null,
-  rename: false,
-  submit: false,
 }
 
 /**
@@ -182,15 +202,16 @@ export type TutorialStepId =
   | 'frameFirst'
   | 'frameSecond'
   | 'drawThird'
+  | 'names'
   | 'submit'
   | 'finish'
 
 /**
- * Animated hint of the expected action: dragging along a path, drawing a frame around the target,
- * or tapping it.
+ * Animated hint of the expected action: dragging along the arrow's path, drawing a frame, or
+ * tapping the target.
  *
  * @property {'drag' | 'frame' | 'tap'} kind Kind of gesture.
- * @property {TutorialTarget} from Start (drag) or target (frame, tap).
+ * @property {TutorialTarget} from Start (drag), the frame to draw (frame), or target (tap).
  * @property {TutorialTarget} [to] End of a drag.
  */
 export interface TutorialGesture {
@@ -206,9 +227,11 @@ export interface TutorialGesture {
  * @property {TutorialTarget[]} spots Highlighted (and touchable) areas.
  * @property {TutorialTarget[]} [introSpots] Highlights for a short intro before `spots`.
  * @property {TutorialTarget} [anchor] Target the text box is placed next to; none = centered.
+ * @property {boolean} [boxLeft] Text box left of the anchor instead of below it (the stack).
+ * @property {TutorialTarget} [burst] Origin of the confetti on completion; default the anchor.
  * @property {TutorialGate} gate Permitted interactions.
- * @property {'board' | 'button' | 'submit'} advance Completed by the board state (`done`), a
- *   button in the text box, or a valid submit.
+ * @property {'board' | 'button'} advance Completed by the board state (`done`) or a button in
+ *   the text box; button steps block the whole board.
  * @property {(s: TutorialSnapshot) => boolean} [done] Completion rule of `board` steps.
  * @property {{ from: TutorialTarget | 'box'; to: TutorialTarget }} [arrow] Arrow, optionally
  *   starting at the text box.
@@ -219,8 +242,10 @@ export interface TutorialStep {
   spots: TutorialTarget[]
   introSpots?: TutorialTarget[]
   anchor?: TutorialTarget
+  boxLeft?: boolean
+  burst?: TutorialTarget
   gate: TutorialGate
-  advance: 'board' | 'button' | 'submit'
+  advance: 'board' | 'button'
   done?: (s: TutorialSnapshot) => boolean
   arrow?: { from: TutorialTarget | 'box'; to: TutorialTarget }
   gesture?: TutorialGesture
@@ -237,13 +262,13 @@ function el(selector: string): TutorialTarget {
 }
 
 /**
- * Target of a placed card.
+ * Target of a placed card, including the pin badge sticking out of an opened card's corner.
  *
  * @param {string} id Card id.
- * @returns {TutorialTarget} Target.
+ * @returns {TutorialTarget} Target; its first match is the card itself.
  */
 function card(id: string): TutorialTarget {
-  return el(`[data-card-id="${id}"]`)
+  return el(`[data-card-id="${id}"], [data-card-id="${id}"] .card__pin`)
 }
 
 /**
@@ -318,8 +343,11 @@ function grouped(id: string) {
   }
 }
 
-/** The card stack. */
-const STACK = el('.stack')
+/** Cards of the stack: all of them, since they fan out beyond the top one. */
+const STACK = el('.card--stacked')
+
+/** Place of the stack, also once it is empty; the text box of the stack steps sits beside it. */
+const STACK_PLACE = el('.stack, .card--stacked')
 
 /** Pin button of the first card. */
 const PIN_FIRST = el(`[data-card-id="${FIRST}"] .card__pin`)
@@ -334,8 +362,10 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     id: 'drawFirst',
     introSpots: [STACK],
     spots: [STACK, area(ZONE_1, true)],
-    anchor: area(ZONE_1),
-    gate: allow({ draw: FIRST, drag: [FIRST] }),
+    anchor: STACK_PLACE,
+    boxLeft: true,
+    burst: area(ZONE_1),
+    gate: allow({ draw: FIRST, drag: [FIRST], drop: { card: FIRST, zone: ZONE_1 } }),
     advance: 'board',
     done: placedIn(FIRST, ZONE_1),
     arrow: { from: STACK, to: area(ZONE_1) },
@@ -344,8 +374,10 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   {
     id: 'drawSecond',
     spots: [STACK, area(ZONE_2, true)],
-    anchor: area(ZONE_2),
-    gate: allow({ draw: SECOND, drag: [SECOND] }),
+    anchor: STACK_PLACE,
+    boxLeft: true,
+    burst: area(ZONE_2),
+    gate: allow({ draw: SECOND, drag: [SECOND], drop: { card: SECOND, zone: ZONE_2 } }),
     advance: 'board',
     done: placedIn(SECOND, ZONE_2),
     arrow: { from: STACK, to: area(ZONE_2) },
@@ -378,8 +410,8 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   },
   {
     id: 'goal',
-    spots: [area(TUTORIAL_LAYOUT.extent)],
-    anchor: area(TUTORIAL_LAYOUT.extent),
+    spots: [card(FIRST), card(SECOND)],
+    anchor: el('.card--placed'),
     gate: CLOSED_GATE,
     advance: 'button',
   },
@@ -390,8 +422,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     gate: allow({ frame: { bounds: AREA_1, mustContain: FIRST } }),
     advance: 'board',
     done: grouped(FIRST),
-    // The image only: the pinned card's text column would make the shown frame too wide.
-    gesture: { kind: 'frame', from: el(`[data-card-id="${FIRST}"] .card__img`) },
+    gesture: { kind: 'frame', from: area(TUTORIAL_LAYOUT.frameDemo) },
   },
   {
     id: 'frameSecond',
@@ -405,18 +436,27 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     id: 'drawThird',
     // Placed cards too, so an opened card is not cut off at the frame edge.
     spots: [STACK, el('.frame'), el('.card--placed')],
-    anchor: area(TUTORIAL_LAYOUT.extent),
+    anchor: STACK_PLACE,
+    boxLeft: true,
+    burst: card(THIRD),
     gate: allow({ draw: THIRD, drag: [THIRD] }),
     advance: 'board',
     done: grouped(THIRD),
   },
   {
-    id: 'submit',
-    // `.app__actions` covers the submit button and its validation message.
-    spots: [el('.frame__header'), el('.app__actions')],
+    id: 'names',
+    // The name field sticks out above its frame's box, a card may stick out below.
+    spots: [el('.frame'), el('.frame__header'), el('.card--placed')],
     anchor: area(TUTORIAL_LAYOUT.extent),
-    gate: allow({ rename: true, submit: true }),
-    advance: 'submit',
+    gate: CLOSED_GATE,
+    advance: 'button',
+  },
+  {
+    id: 'submit',
+    spots: [el('.app__actions .btn-submit')],
+    anchor: el('.app__actions .btn-submit'),
+    gate: CLOSED_GATE,
+    advance: 'button',
   },
   {
     id: 'finish',

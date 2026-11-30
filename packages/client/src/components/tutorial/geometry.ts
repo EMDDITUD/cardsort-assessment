@@ -74,6 +74,21 @@ export function measureTarget(target: TutorialTarget, view: View): Box[] {
 }
 
 /**
+ * Bounding box of several rectangles, e.g. all cards of the fanned-out stack.
+ *
+ * @param {Box[]} boxes Rectangles.
+ * @returns {Box | null} Their bounding box; `null` for none.
+ */
+export function unionOf(boxes: Box[]): Box | null {
+  if (boxes.length === 0) return null
+  const x = Math.min(...boxes.map((b) => b.x))
+  const y = Math.min(...boxes.map((b) => b.y))
+  const w = Math.max(...boxes.map((b) => b.x + b.w)) - x
+  const h = Math.max(...boxes.map((b) => b.y + b.h)) - y
+  return { x, y, w, h }
+}
+
+/**
  * Grows a rectangle on all sides.
  *
  * @param {Box} b Rectangle.
@@ -192,14 +207,13 @@ export function edgePoint(b: Box, toward: Point, gap: number): Point {
 }
 
 /**
- * Control point of the gently upward-bent curve from `a` to `b` that arrows and drag gestures
- * share, so the hand follows the arrow.
+ * Control point of a gently upward-bent arc from `a` to `b`.
  *
  * @param {Point} a Start.
  * @param {Point} b End.
  * @returns {Point} Quadratic Bézier control point.
  */
-export function curveControl(a: Point, b: Point): Point {
+function arcControl(a: Point, b: Point): Point {
   const dx = b.x - a.x
   const dy = b.y - a.y
   const len = Math.hypot(dx, dy) || 1
@@ -211,6 +225,36 @@ export function curveControl(a: Point, b: Point): Point {
     ny = -ny
   }
   return { x: (a.x + b.x) / 2 + nx * bend, y: (a.y + b.y) / 2 + ny * bend }
+}
+
+/**
+ * Quadratic Bézier curve shared by arrows and drag gestures, so the hand follows the arrow.
+ *
+ * From a start lying entirely above the end (the stack at the top right) the curve leaves
+ * downward and swings round into the end's side, clear of the text box beside the stack;
+ * otherwise it is a gentle upward arc. With gaps the curve runs from edge to edge, that far
+ * outside the rectangles; without them from center to center.
+ *
+ * @param {Box} from Start rectangle.
+ * @param {Box} to End rectangle.
+ * @param {{ from: number; to: number }} [gaps] Distances outside the edges; none = centers.
+ * @returns {{ a: Point; c: Point; b: Point }} Start, control point and end.
+ */
+export function guideCurve(
+  from: Box,
+  to: Box,
+  gaps?: { from: number; to: number },
+): { a: Point; c: Point; b: Point } {
+  const fromC = centerOf(from)
+  const toC = centerOf(to)
+  if (from.y + from.h < to.y) {
+    const a = gaps ? { x: fromC.x, y: from.y + from.h + gaps.from } : fromC
+    const b = gaps ? edgePoint(to, { x: a.x, y: toC.y }, gaps.to) : toC
+    return { a, c: { x: a.x, y: b.y }, b }
+  }
+  const a = gaps ? edgePoint(from, toC, gaps.from) : fromC
+  const b = gaps ? edgePoint(to, fromC, gaps.to) : toC
+  return { a, c: arcControl(a, b), b }
 }
 
 /**

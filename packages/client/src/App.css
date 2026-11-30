@@ -785,6 +785,16 @@ button.menu__item:disabled {
   z-index: 2600;
 }
 
+/* Eine Übungskarte, die im Ablagefeld losgelassen wird, gleitet in dessen Mitte. */
+@media (prefers-reduced-motion: no-preference) {
+  .app--tutorial .card--placed:not(.card--dragging) {
+    transition:
+      width 0.3s cubic-bezier(0.22, 0.61, 0.36, 1),
+      left 0.3s cubic-bezier(0.22, 0.61, 0.36, 1),
+      top 0.3s cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+}
+
 /* Solange die Sitzung lädt, würde sonst kurz der echte Stapel vor den Übungskarten aufblitzen. */
 .app--stack-pending .stack {
   visibility: hidden;

@@ -68,10 +68,9 @@ function runAt(index: number): Run {
  * Flow control of the tutorial: current step, intro, celebration, hints and the resulting gate.
  *
  * Board steps complete by themselves once their rule holds after a drop, followed by a short
- * celebration with everything blocked; button steps wait for {@link next}, the submit step for
- * {@link complete} from a valid submit. The sorting view owns the board: it loads the practice
- * cards before {@link start} and restores its own state in `onFinish`; the task reveal follows
- * on the restored board until {@link endReveal}.
+ * celebration with everything blocked; button steps wait for {@link next}. The sorting view owns
+ * the board: it loads the practice cards before {@link start} and restores its own state in
+ * `onFinish`; the task reveal follows on the restored board until {@link endReveal}.
  *
  * @param {Options} options Board state and callbacks.
  * @param {TutorialSnapshot['placements']} options.placements Current placements.
@@ -81,8 +80,8 @@ function runAt(index: number): Run {
  * @param {boolean} options.busy A drag is in progress.
  * @param {() => void} options.onFinish Restores the real board when the practice ends.
  * @returns {object} `active`, `phase`, `onBoard` (practice cards in use), `step`, `stepIndex`,
- *   `spots`, `intro`, `celebrating`, `hint`, `gate` plus the refs `gateRef`, `activeRef`, `onBoardRef` for
- *   event handlers, and the actions `start`, `complete`, `next`, `endReveal`, `showHint`.
+ *   `spots`, `intro`, `celebrating`, `hint`, `gate` plus the refs `gateRef`, `activeRef`,
+ *   `onBoardRef` for event handlers, and the actions `start`, `next`, `endReveal`, `showHint`.
  */
 export function useTutorial({
   placements,
@@ -226,7 +225,6 @@ export function useTutorial({
     activeRef,
     onBoardRef,
     start,
-    complete,
     next,
     endReveal,
     showHint,

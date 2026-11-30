@@ -181,27 +181,32 @@ export const de = {
       openSecond: <>Öffne jetzt auch die zweite Karte.</>,
       goal: (
         <>
-          Gleich geht es darum, Karten in <strong>Gruppen</strong> zu ordnen: Was sich ähnelt,
-          kommt zusammen.
+          Ziel dieser Aufgabe ist es, <strong>ähnliche</strong> Karten in gemeinsame{' '}
+          <strong>Gruppen</strong> zu sortieren.
         </>
       ),
       frameFirst: (
         <>
-          Eine Gruppe ist ein Rahmen. <strong>Ziehe</strong> auf der freien Fläche einen Rahmen
-          um die erste Karte.
+          Jede Gruppe wird durch einen Rahmen dargestellt. <strong>Ziehe</strong> auf der freien
+          Fläche einen Rahmen um die erste Karte.
         </>
       ),
       frameSecond: <>Erstelle jetzt eine zweite Gruppe um die andere Karte.</>,
       drawThird: <>Ziehe die letzte Karte vom Stapel in eine der beiden Gruppen.</>,
+      names: (
+        <>
+          Jede Gruppe braucht einen <strong>Namen</strong>. Den trägst du oben am Rahmen ein.
+        </>
+      ),
       submit: (
         <>
-          Gib beiden Gruppen einen <strong>Namen</strong> und tippe dann auf „Absenden".
+          Wenn alle Karten in Gruppen liegen und jede Gruppe einen Namen hat, tippe auf{' '}
+          <strong>„Absenden“</strong>.
         </>
       ),
       finish: (
         <>
-          <strong>Geschafft!</strong> Jetzt kennst du alles. Gleich kommt deine eigentliche
-          Aufgabe.
+          <strong>Geschafft!</strong> Jetzt kommt die eigentliche Aufgabe.
         </>
       ),
     } as Record<TutorialStepId, ReactNode>,
@@ -210,7 +215,6 @@ export const de = {
     taskBack: 'Aufgabe',
     reveal: 'Aufgabe aufdecken',
     understood: 'Verstanden',
-    praise: ['Super!', 'Gut gemacht!', 'Klasse!', 'Genau so!', 'Prima!'],
     hint: {
       frameMiss: 'Der Rahmen muss die Karte umschließen. Versuch es noch einmal.',
     } as Record<TutorialHint, string>,

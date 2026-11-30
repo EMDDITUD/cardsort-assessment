@@ -604,7 +604,6 @@ export function SortingView({ sessionKey }: SortingViewProps) {
     activeRef: tutorialActiveRef,
     onBoardRef: tutorialBoardRef,
     start: startTutorial,
-    complete: completeTutorialStep,
     showHint: showTutorialHint,
   } = tutorial
 
@@ -1222,24 +1221,37 @@ export function SortingView({ sessionKey }: SortingViewProps) {
 
   /**
    * Card pointer up: a press without drag (and not from the stack) is a tap and toggles the
-   * card open — unless it is pinned. Removes the listeners.
+   * card open — unless it is pinned. In the tutorial a card dropped into its zone glides to the
+   * zone's center (gate `drop`). Removes the listeners.
    *
    * @returns {void}
    */
   const handleUp = useCallback(() => {
     const it = interactionRef.current
+    const gate = gateRef.current
     if (it && !it.dragging && !it.fromStack) {
       const id = it.cardId
-      const gate = gateRef.current
       if (!pinnedRef.current.includes(id) && (!gate || gate.tap.includes(id))) {
         setOpenCardId((prev) => (prev === id ? null : id))
+      }
+    }
+    const drop = gate?.drop
+    if (it?.dragging && drop && drop.card === it.cardId) {
+      const p = placementsRef.current.find((pl) => pl.cardId === it.cardId)
+      if (p && cardCenterInside(p, drop.zone)) {
+        const { zone } = drop
+        setPosition(
+          it.cardId,
+          zone.x + (zone.width - CARD_SIZE) / 2,
+          zone.y + (zone.height - CARD_SIZE) / 2,
+        )
       }
     }
     interactionRef.current = null
     setDraggingId(null)
     abortRef.current?.abort()
     abortRef.current = null
-  }, [gateRef])
+  }, [gateRef, setPosition])
 
   /**
    * Starts a press on a card. A card from the stack is placed under the pointer and dragged
@@ -1424,8 +1436,8 @@ export function SortingView({ sessionKey }: SortingViewProps) {
    */
   const renameGroup = useCallback(
     (id: string, name: string) => {
-      const gate = gateRef.current
-      if (gate && !gate.rename) return
+      // The tutorial only points at the name fields.
+      if (gateRef.current) return
       setGroups((prev) => prev.map((g) => (g.id === id ? { ...g, name } : g)))
       if (name.trim() !== '') {
         setUnnamedGroupIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev))
@@ -1435,17 +1447,23 @@ export function SortingView({ sessionKey }: SortingViewProps) {
   )
 
   /**
-   * Checks the board before a submit: every card must lie in a group and every used group must
-   * be named. On failure it shows the hint and highlights unnamed frames.
+   * Validates and submits the sorting; inert while the tutorial runs.
    *
-   * @returns {boolean} `true` if the board may be submitted.
+   * Every card must lie in a group and every used group must be named; otherwise a hint is
+   * shown and unnamed frames are highlighted. Sent in relative coordinates with the own receipt,
+   * so a resubmit updates the same submission.
+   *
+   * @returns {Promise<void>}
    */
-  const validateBoard = useCallback((): boolean => {
+  const handleSubmit = useCallback(async () => {
+    if (gateRef.current) return
+    if (msgTimerRef.current) clearTimeout(msgTimerRef.current)
+
     const ungrouped = placements.filter((p) => p.groupId === null).length
     if (ungrouped > 0) {
       setSubmitMsg({ text: t.sort.msg.ungrouped(ungrouped), kind: 'error' })
       msgTimerRef.current = window.setTimeout(() => setSubmitMsg(null), 4000)
-      return false
+      return
     }
 
     const usedGroupIds = new Set(placements.map((p) => p.groupId))
@@ -1454,29 +1472,9 @@ export function SortingView({ sessionKey }: SortingViewProps) {
       setUnnamedGroupIds(unnamed.map((g) => g.id))
       setSubmitMsg({ text: t.sort.msg.unnamed(unnamed.length), kind: 'error' })
       msgTimerRef.current = window.setTimeout(() => setSubmitMsg(null), 4000)
-      return false
-    }
-    setUnnamedGroupIds([])
-    return true
-  }, [placements, groups, t])
-
-  /**
-   * Validates and submits the sorting (see {@link validateBoard}). Sent in relative coordinates
-   * with the own receipt, so a resubmit updates the same submission. In the tutorial a valid
-   * board only completes the step; nothing is sent.
-   *
-   * @returns {Promise<void>}
-   */
-  const handleSubmit = useCallback(async () => {
-    const gate = gateRef.current
-    if (gate && !gate.submit) return
-    if (msgTimerRef.current) clearTimeout(msgTimerRef.current)
-    setSubmitMsg(null)
-    if (!validateBoard()) return
-    if (tutorialActiveRef.current) {
-      completeTutorialStep()
       return
     }
+    setUnnamedGroupIds([])
 
     try {
       // Trim names, otherwise " " would count as a name in the analysis.
@@ -1505,17 +1503,7 @@ export function SortingView({ sessionKey }: SortingViewProps) {
     }
 
     msgTimerRef.current = window.setTimeout(() => setSubmitMsg(null), 4000)
-  }, [
-    placements,
-    groups,
-    sessionKey,
-    lang,
-    t,
-    validateBoard,
-    gateRef,
-    tutorialActiveRef,
-    completeTutorialStep,
-  ])
+  }, [placements, groups, sessionKey, lang, t, gateRef])
 
   /**
    * Resets the board to the start state and drops receipt, draft and tutorial flag of this
@@ -1698,7 +1686,7 @@ export function SortingView({ sessionKey }: SortingViewProps) {
 
   const appClasses = ['app']
   if (tutorial.active) appClasses.push('app--tutorial')
-  if (tutorial.step?.id === 'submit') appClasses.push('app--tour-names')
+  if (tutorial.step?.id === 'names') appClasses.push('app--tour-names')
   if (initialDue && sessionTutorial === null) appClasses.push('app--stack-pending')
 
   return (

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLang } from '../../lib/i18n'
-import { PointerIcon } from './Gesture'
+import { HandIcon } from './Gesture'
 import { rectOf } from './geometry'
 
 /** Duration of the swing to the task pill, ms. */
@@ -33,7 +33,6 @@ export function TaskReveal({ onDone }: Props) {
   const { t } = useLang()
   const [flipped, setFlipped] = useState(false)
   const [leaving, setLeaving] = useState(false)
-  const [coarse] = useState(() => window.matchMedia('(pointer: coarse)').matches)
   const shadeRef = useRef<HTMLDivElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
   const backRef = useRef<HTMLButtonElement>(null)
@@ -110,8 +109,8 @@ export function TaskReveal({ onDone }: Props) {
             <span className="reveal__title">{t.tutorial.taskBack}</span>
             <span className="reveal__tap" aria-hidden="true">
               <span className="reveal__ripple" />
-              <span className={`reveal__pointer${coarse ? ' reveal__pointer--hand' : ''}`}>
-                <PointerIcon coarse={coarse} />
+              <span className="reveal__pointer">
+                <HandIcon />
               </span>
             </span>
           </button>

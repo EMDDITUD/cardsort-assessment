@@ -20,7 +20,7 @@ import { useLang } from '../lib/i18n'
  * @property {Group[]} groups Group frames, in world pixels.
  * @property {{ scale: number; panX: number; panY: number }} view Current zoom and pan.
  * @property {Rect | null} draftFrame Frame currently being drawn, or `null`.
- * @property {string | null} draggingId Card being dragged, rendered on top.
+ * @property {string | null} draggingId Card being dragged: on top, marked `card--dragging`.
  * @property {string | null} openCardId The one card opened by tap/click.
  * @property {string[]} pinnedIds Cards pinned open in addition to `openCardId`.
  * @property {string[]} frontOrder Card ids from back to front (last touched last).
@@ -179,7 +179,7 @@ export function Canvas({
               card={card}
               open={open}
               pinned={pinned}
-              className="card--placed"
+              className={draggingId === p.cardId ? 'card--placed card--dragging' : 'card--placed'}
               style={{ left: p.x, top: p.y, zIndex }}
               color={p.groupId ? colorByGroup.get(p.groupId) : undefined}
               onPointerDown={(e) => onBeginDrag(p.cardId, e, false)}
