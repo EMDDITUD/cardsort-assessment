@@ -384,7 +384,8 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     gate: allow({ frame: { bounds: AREA_1, mustContain: FIRST } }),
     advance: 'board',
     done: grouped(FIRST),
-    gesture: { kind: 'frame', from: card(FIRST) },
+    // The image only: the pinned card's text column would make the shown frame too wide.
+    gesture: { kind: 'frame', from: el(`[data-card-id="${FIRST}"] .card__img`) },
   },
   {
     id: 'frameSecond',

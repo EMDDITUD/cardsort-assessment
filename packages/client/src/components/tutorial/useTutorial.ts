@@ -80,7 +80,7 @@ function runAt(index: number): Run {
  * @param {boolean} options.busy A drag is in progress.
  * @param {() => void} options.onFinish Restores the real board when the practice ends.
  * @returns {object} `active`, `phase`, `onBoard` (practice cards in use), `step`, `stepIndex`,
- *   `spots`, `celebrating`, `hint`, `gate` plus the refs `gateRef`, `activeRef`, `onBoardRef` for
+ *   `spots`, `intro`, `celebrating`, `hint`, `gate` plus the refs `gateRef`, `activeRef`, `onBoardRef` for
  *   event handlers, and the actions `start`, `complete`, `next`, `showHint`.
  */
 export function useTutorial({
@@ -209,6 +209,7 @@ export function useTutorial({
     step,
     stepIndex: run?.index ?? -1,
     spots,
+    intro,
     celebrating,
     hint,
     gate,

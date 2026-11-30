@@ -2,14 +2,32 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLang } from '../../lib/i18n'
 import { TUTORIAL_PROGRESS_STEPS } from '../../lib/tutorial'
 import type { TutorialHint, TutorialStep, TutorialTarget } from '../../lib/tutorial'
-import { measureTarget, mergeBoxes, pad, round, roundedRectPath } from './geometry'
+import {
+  centerOf,
+  curveControl,
+  edgePoint,
+  measureTarget,
+  mergeBoxes,
+  pad,
+  rectOf,
+  round,
+  roundedRectPath,
+} from './geometry'
 import type { Box, View } from './geometry'
+import { Confetti } from './Confetti'
+import { Gesture } from './Gesture'
 
 /** Space between a highlighted element and the edge of its cut-out, screen px. */
 const HOLE_PAD = 8
 
 /** Corner radius of the cut-outs, screen px. */
 const HOLE_RADIUS = 12
+
+/** Gap between an arrow's head and the cut-out it points at, screen px. */
+const ARROW_GAP = 6
+
+/** Seed of the final confetti burst (step bursts use the step index). */
+const FINISH_SEED = 99
 
 /** Minimum distance of the text box from the viewport edge and from its anchor, screen px. */
 const BOX_MARGIN = 12
@@ -23,6 +41,9 @@ const BOX_GAP = 18
  * @property {Box[]} holes Merged cut-outs, padded.
  * @property {Box[]} markers Drop zones to draw dashed.
  * @property {{ left: number; top: number } | null} box Position of the text box.
+ * @property {Box | null} anchor Anchor of the text box; origin of the step's confetti.
+ * @property {string | null} arrow SVG path of the step's arrow.
+ * @property {{ from: Box; to: Box | null } | null} gesture Measured targets of the gesture.
  */
 interface Layout {
   vw: number
@@ -30,6 +51,25 @@ interface Layout {
   holes: Box[]
   markers: Box[]
   box: { left: number; top: number } | null
+  anchor: Box | null
+  arrow: string | null
+  gesture: { from: Box; to: Box | null } | null
+}
+
+/**
+ * Curved arrow from one rectangle to another, ending just outside the target's cut-out.
+ *
+ * @param {Box} from Start rectangle.
+ * @param {Box} to Target rectangle.
+ * @param {number} fromGap Distance of the start from its rectangle.
+ * @returns {string} SVG path.
+ */
+function arrowPath(from: Box, to: Box, fromGap: number): string {
+  const a = edgePoint(from, centerOf(to), fromGap)
+  const b = edgePoint(to, centerOf(from), HOLE_PAD + ARROW_GAP)
+  const c = curveControl(a, b)
+  const r = Math.round
+  return `M${r(a.x)},${r(a.y)} Q${r(c.x)},${r(c.y)} ${r(b.x)},${r(b.y)}`
 }
 
 /**
@@ -65,6 +105,7 @@ function placeBox(anchor: Box | null, w: number, h: number, vw: number, vh: numb
  * @property {TutorialStep} step Current step.
  * @property {number} stepIndex Index of the step.
  * @property {TutorialTarget[]} spots Highlighted areas right now.
+ * @property {boolean} intro Whether the step still shows its intro (no arrow, no gesture yet).
  * @property {string | null} dragging Card being dragged; it gets a cut-out of its own.
  * @property {View} view Viewport transform of the board.
  * @property {boolean} celebrating Whether the step was just completed.
@@ -75,6 +116,7 @@ interface Props {
   step: TutorialStep
   stepIndex: number
   spots: TutorialTarget[]
+  intro: boolean
   dragging: string | null
   view: View
   celebrating: boolean
@@ -84,7 +126,7 @@ interface Props {
 
 /**
  * Tutorial overlay above the sorting view: dims everything except the highlighted areas and
- * shows the text box of the current step.
+ * shows the text box of the current step with its arrow, gesture and confetti.
  *
  * The shade is one SVG path cut with the even-odd rule. Its filled part catches pointers, the
  * cut-outs let them through to the board. Targets are re-measured every animation frame, so the
@@ -94,6 +136,7 @@ interface Props {
  * @param {TutorialStep} props.step Current step.
  * @param {number} props.stepIndex Index of the step.
  * @param {TutorialTarget[]} props.spots Highlighted areas.
+ * @param {boolean} props.intro Whether the step still shows its intro.
  * @param {string | null} props.dragging Card being dragged.
  * @param {View} props.view Viewport transform.
  * @param {boolean} props.celebrating Whether the step was just completed.
@@ -105,6 +148,7 @@ export function TutorialOverlay({
   step,
   stepIndex,
   spots,
+  intro,
   dragging,
   view,
   celebrating,
@@ -114,11 +158,12 @@ export function TutorialOverlay({
   const { t } = useLang()
   const boxRef = useRef<HTMLDivElement>(null)
   const [layout, setLayout] = useState<Layout | null>(null)
+  const [coarse] = useState(() => window.matchMedia('(pointer: coarse)').matches)
 
   // Inputs of the measuring loop, which runs outside React's render cycle.
-  const inputRef = useRef({ spots, anchor: step.anchor, dragging, view })
+  const inputRef = useRef({ step, spots, dragging, view })
   useLayoutEffect(() => {
-    inputRef.current = { spots, anchor: step.anchor, dragging, view }
+    inputRef.current = { step, spots, dragging, view }
   })
 
   useEffect(() => {
@@ -130,7 +175,8 @@ export function TutorialOverlay({
      * @returns {void}
      */
     const tick = () => {
-      const { spots, anchor, dragging, view } = inputRef.current
+      const { step, spots, dragging, view } = inputRef.current
+      const { anchor } = step
       const vw = window.innerWidth
       const vh = window.innerHeight
       const lit = spots.flatMap((target) => measureTarget(target, view))
@@ -147,7 +193,30 @@ export function TutorialOverlay({
       const box = el
         ? placeBox(anchorBox && pad(anchorBox, HOLE_PAD), el.offsetWidth, el.offsetHeight, vw, vh)
         : null
-      const next: Layout = { vw, vh, holes, markers, box }
+      const first = (target: TutorialTarget) => measureTarget(target, view)[0] ?? null
+      let arrow: string | null = null
+      if (step.arrow) {
+        const fromBox = step.arrow.from === 'box' ? (el && rectOf(el)) : first(step.arrow.from)
+        const toBox = first(step.arrow.to)
+        const fromGap = step.arrow.from === 'box' ? ARROW_GAP : HOLE_PAD + ARROW_GAP
+        if (fromBox && toBox) arrow = arrowPath(fromBox, toBox, fromGap)
+      }
+      let gesture: Layout['gesture'] = null
+      if (step.gesture) {
+        const from = first(step.gesture.from)
+        const to = step.gesture.to ? first(step.gesture.to) : null
+        if (from && (to || !step.gesture.to)) gesture = { from: round(from), to: to && round(to) }
+      }
+      const next: Layout = {
+        vw,
+        vh,
+        holes,
+        markers,
+        box,
+        anchor: anchorBox && round(anchorBox),
+        arrow,
+        gesture,
+      }
       const key = JSON.stringify(next)
       if (key !== last) {
         last = key
@@ -161,6 +230,10 @@ export function TutorialOverlay({
 
   const isFinish = step.id === 'finish'
   const praise = t.tutorial.praise[stepIndex % t.tutorial.praise.length]
+  // Guidance appears after the intro and pauses for the celebration; the gesture also while
+  // the user drags, so it does not compete with the real card.
+  const showArrow = !intro && !celebrating
+  const showGesture = showArrow && dragging === null
 
   return (
     <div className="tour">
@@ -172,6 +245,19 @@ export function TutorialOverlay({
           viewBox={`0 0 ${layout.vw} ${layout.vh}`}
           aria-hidden="true"
         >
+          <defs>
+            <marker
+              id="tour-arrowhead"
+              viewBox="0 0 10 10"
+              refX="6"
+              refY="5"
+              markerWidth="4"
+              markerHeight="4"
+              orient="auto"
+            >
+              <path d="M0,0L10,5L0,10z" fill="#fff" />
+            </marker>
+          </defs>
           <path
             className="tour__dim"
             d={
@@ -201,7 +287,30 @@ export function TutorialOverlay({
               rx={Math.min(HOLE_RADIUS, h.w / 2, h.h / 2)}
             />
           ))}
+          {showArrow && layout.arrow && (
+            <path className="tour__arrow" d={layout.arrow} markerEnd="url(#tour-arrowhead)" />
+          )}
         </svg>
+      )}
+
+      {showGesture && layout?.gesture && step.gesture && (
+        <Gesture
+          kind={step.gesture.kind}
+          from={layout.gesture.from}
+          to={layout.gesture.to}
+          coarse={coarse}
+        />
+      )}
+      {celebrating && layout?.anchor && (
+        <Confetti
+          key={stepIndex}
+          x={centerOf(layout.anchor).x}
+          y={centerOf(layout.anchor).y}
+          seed={stepIndex}
+        />
+      )}
+      {isFinish && layout && (
+        <Confetti x={layout.vw / 2} y={layout.vh / 2} seed={FINISH_SEED} big />
       )}
 
       <div

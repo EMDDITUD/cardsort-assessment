@@ -1863,6 +1863,7 @@ export function SortingView({ sessionKey }: SortingViewProps) {
           step={tutorial.step}
           stepIndex={tutorial.stepIndex}
           spots={tutorial.spots}
+          intro={tutorial.intro}
           dragging={draggingId}
           view={view}
           celebrating={tutorial.celebrating}

@@ -49,6 +49,17 @@ export function worldToScreen(r: Rect, view: View): Box {
 }
 
 /**
+ * Screen rectangle of an element.
+ *
+ * @param {Element} el Element.
+ * @returns {Box} Its bounding rectangle, transforms included.
+ */
+export function rectOf(el: Element): Box {
+  const r = el.getBoundingClientRect()
+  return { x: r.left, y: r.top, w: r.width, h: r.height }
+}
+
+/**
  * Screen rectangles of a target: every matching element, or the board rectangle.
  *
  * @param {TutorialTarget} target Target to measure.
@@ -58,9 +69,8 @@ export function worldToScreen(r: Rect, view: View): Box {
 export function measureTarget(target: TutorialTarget, view: View): Box[] {
   if (target.kind === 'world') return [worldToScreen(target.rect, view)]
   return [...document.querySelectorAll(target.selector)]
-    .map((el) => el.getBoundingClientRect())
-    .filter((r) => r.width > 0 && r.height > 0)
-    .map((r) => ({ x: r.left, y: r.top, w: r.width, h: r.height }))
+    .map(rectOf)
+    .filter((b) => b.w > 0 && b.h > 0)
 }
 
 /**
@@ -138,4 +148,84 @@ export function roundedRectPath(b: Box, radius: number): string {
     `A${r},${r} 0 0 1 ${x + w - r},${y + h}H${x + r}A${r},${r} 0 0 1 ${x},${y + h - r}` +
     `V${y + r}A${r},${r} 0 0 1 ${x + r},${y}Z`
   )
+}
+
+/**
+ * Screen point.
+ *
+ * @property {number} x Client x.
+ * @property {number} y Client y.
+ */
+export interface Point {
+  x: number
+  y: number
+}
+
+/**
+ * Center of a rectangle.
+ *
+ * @param {Box} b Rectangle.
+ * @returns {Point} Center.
+ */
+export function centerOf(b: Box): Point {
+  return { x: b.x + b.w / 2, y: b.y + b.h / 2 }
+}
+
+/**
+ * Point where the line from a rectangle's center toward another point leaves the rectangle,
+ * pushed out by a gap.
+ *
+ * @param {Box} b Rectangle.
+ * @param {Point} toward Direction point.
+ * @param {number} gap Distance outside the edge.
+ * @returns {Point} Edge point.
+ */
+export function edgePoint(b: Box, toward: Point, gap: number): Point {
+  const c = centerOf(b)
+  const dx = toward.x - c.x
+  const dy = toward.y - c.y
+  const t = Math.min(
+    (b.w / 2 + gap) / Math.max(Math.abs(dx), 1e-6),
+    (b.h / 2 + gap) / Math.max(Math.abs(dy), 1e-6),
+  )
+  return { x: c.x + dx * t, y: c.y + dy * t }
+}
+
+/**
+ * Control point of the gently upward-bent curve from `a` to `b` that arrows and drag gestures
+ * share, so the hand follows the arrow.
+ *
+ * @param {Point} a Start.
+ * @param {Point} b End.
+ * @returns {Point} Quadratic Bézier control point.
+ */
+export function curveControl(a: Point, b: Point): Point {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const len = Math.hypot(dx, dy) || 1
+  const bend = Math.min(90, len * 0.2)
+  let nx = -dy / len
+  let ny = dx / len
+  if (ny > 0) {
+    nx = -nx
+    ny = -ny
+  }
+  return { x: (a.x + b.x) / 2 + nx * bend, y: (a.y + b.y) / 2 + ny * bend }
+}
+
+/**
+ * Point on a quadratic Bézier curve.
+ *
+ * @param {Point} a Start.
+ * @param {Point} c Control point.
+ * @param {Point} b End.
+ * @param {number} t Curve parameter in `[0, 1]`.
+ * @returns {Point} Point on the curve.
+ */
+export function quadAt(a: Point, c: Point, b: Point, t: number): Point {
+  const u = 1 - t
+  return {
+    x: u * u * a.x + 2 * u * t * c.x + t * t * b.x,
+    y: u * u * a.y + 2 * u * t * c.y + t * t * b.y,
+  }
 }
