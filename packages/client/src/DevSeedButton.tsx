@@ -5,6 +5,7 @@ import type { CardSource, CardPlacement, Group, SortState } from './lib/types'
 import { closeSession, createSession, submitSorting } from './lib/api'
 import { toRelativeState } from './lib/relative'
 import { WORLD } from './lib/config'
+import { TASK_VERSION } from '@sortiertool/shared/constants'
 
 /**
  * DEV-only test data generator; `App.tsx` mounts it only when `import.meta.env.DEV` is set.
@@ -90,7 +91,7 @@ function simulateState(): SortState {
       groupId: g ? g.id : null,
     }
   })
-  return toRelativeState({ placements, groups }, WORLD)
+  return toRelativeState({ placements, groups, taskVersion: TASK_VERSION }, WORLD)
 }
 
 /** Fixed bottom-left placement so the button never covers the views. */

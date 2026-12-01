@@ -17,7 +17,7 @@ import { ApiError, getSession, submitSorting } from '../lib/api'
 import { clearReceipt, getReceipt, setReceipt } from '../lib/receipt'
 import { clearDraft, loadDraft, saveDraft } from '../lib/draft'
 import type { SortDraft } from '../lib/draft'
-import { DEFAULT_SESSION_KEY } from '@sortiertool/shared/constants'
+import { DEFAULT_SESSION_KEY, TASK_VERSION } from '@sortiertool/shared/constants'
 import { toRelativeState } from '../lib/relative'
 import {
   TUTORIAL_IDS,
@@ -1479,7 +1479,12 @@ export function SortingView({ sessionKey }: SortingViewProps) {
     try {
       // Trim names, otherwise " " would count as a name in the analysis.
       const state = toRelativeState(
-        { placements, groups: groups.map((g) => ({ ...g, name: g.name.trim() })), lang },
+        {
+          placements,
+          groups: groups.map((g) => ({ ...g, name: g.name.trim() })),
+          lang,
+          taskVersion: TASK_VERSION,
+        },
         WORLD,
       )
       const res = await submitSorting(sessionKey, state, getReceipt(sessionKey))

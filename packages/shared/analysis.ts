@@ -7,6 +7,7 @@ import type {
   SortState,
 } from './types'
 import { buildAggregateMatrix } from './cooccurrence'
+import { UNVERSIONED_TASK_VERSION } from './constants'
 
 /**
  * Analysis of the dashboard and the exports, shared by client and server.
@@ -521,6 +522,8 @@ export interface SchemaResult extends PairAgreement {
  * @property {string} createdAt Time of the first submission.
  * @property {string} updatedAt Time of the last update.
  * @property {Lang | null} lang Language sorted in; `null` = old submission (German).
+ * @property {number} taskVersion Version of the task wording; old submissions resolved to
+ *   `UNVERSIONED_TASK_VERSION`.
  * @property {SubmissionGroups} groups Cards by group.
  * @property {number} groupCount Frames with at least one card.
  * @property {Record<string, SchemaResult>} schemas Metrics per usable schema.
@@ -532,6 +535,7 @@ export interface SubmissionAnalysis {
   createdAt: string
   updatedAt: string
   lang: Lang | null
+  taskVersion: number
   groups: SubmissionGroups
   groupCount: number
   schemas: Record<string, SchemaResult>
@@ -634,6 +638,7 @@ export function analyzeSession(
       createdAt: sub.createdAt,
       updatedAt: sub.updatedAt,
       lang: sub.state.lang ?? null,
+      taskVersion: sub.state.taskVersion ?? UNVERSIONED_TASK_VERSION,
       groups,
       groupCount: groups.groups.filter((g) => g.cardIds.length > 0).length,
       schemas: results,

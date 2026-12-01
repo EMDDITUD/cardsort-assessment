@@ -6,20 +6,20 @@ import { formatDateTimeShort, formatNumber, formatPercent, formatPoints } from '
 
 /** Sortable column: `'no' | 'time' | 'groups' | 'lead' | `score:${schema}` | `ari:${schema}``. */
 type SortKey = string
-/** Toggleable column: like {@link SortKey} without `'no'`, plus `'best' | 'lang'`. */
+/** Toggleable column: like {@link SortKey} without `'no'`, plus `'best' | 'lang' | 'task'`. */
 type ColKey = string
 
 /**
  * Sortable table of all submissions with a column picker; a row click opens the submission.
  *
  * The teacher view starts with a reduced column set, the research view with all columns
- * (including ARI and language).
+ * (including ARI, language and task version).
  *
  * @param {object} props Component props.
  * @param {SubmissionAnalysis[]} props.submissions Analyzed submissions.
  * @param {Schema[]} props.schemas Usable reference schemas.
  * @param {Schema | undefined} props.deep Deep-structure schema, if usable.
- * @param {boolean} props.research Research view: offers ARI and language columns.
+ * @param {boolean} props.research Research view: offers ARI, language and task-version columns.
  * @param {(participantNo: number) => void} props.onOpen Opens a single submission.
  * @returns {JSX.Element} Column picker and table.
  */
@@ -53,7 +53,12 @@ export function SubmissionTable({
     ...(research ? schemas.map((s) => ({ key: `ari:${s.key}`, label: t.ana.subs.ari(s.label[lang]) })) : []),
     { key: 'best', label: t.ana.subs.col.best },
     ...(deep ? [{ key: 'lead', label: t.ana.subs.col.lead }] : []),
-    ...(research ? [{ key: 'lang', label: t.ana.subs.col.lang }] : []),
+    ...(research
+      ? [
+          { key: 'lang', label: t.ana.subs.col.lang },
+          { key: 'task', label: t.ana.subs.col.task },
+        ]
+      : []),
   ]
   const [visible, setVisible] = useState<Set<ColKey>>(
     () =>
@@ -165,6 +170,7 @@ export function SubmissionTable({
               {on('best') && <th>{t.ana.subs.col.best}</th>}
               {on('lead') && header('lead', t.ana.subs.col.lead, true)}
               {on('lang') && <th>{t.ana.subs.col.lang}</th>}
+              {on('task') && <th className="num">{t.ana.subs.col.task}</th>}
             </tr>
           </thead>
           <tbody>
@@ -208,6 +214,7 @@ export function SubmissionTable({
                   </td>
                 )}
                 {on('lang') && <td>{s.lang ?? 'de'}</td>}
+                {on('task') && <td className="num">{s.taskVersion}</td>}
               </tr>
             ))}
           </tbody>

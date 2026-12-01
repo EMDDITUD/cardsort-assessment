@@ -47,8 +47,8 @@ export const de = {
   sort: {
     task: (
       <>
-        <strong>Gruppiere</strong>, welche der KI-Probleme auf den Karten auf eine{' '}
-        <strong>ähnliche Weise gelöst</strong> werden können.
+        <strong>Gruppiere</strong> die KI-Probleme, die sich auf <strong>ähnliche Weise lösen</strong>{' '}
+        lassen.
       </>
     ),
     helpButton: 'Anleitung',
@@ -726,6 +726,7 @@ export const de = {
         best: 'am nächsten an',
         lead: 'Score',
         lang: 'Sprache',
+        task: 'Aufgabe',
       },
       /**
        * Column header of the ARI against a schema.

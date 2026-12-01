@@ -19,17 +19,19 @@ function frac(value: number, total: number): number {
 /**
  * Converts a pixel sorting state into the relative state sent on submit.
  *
- * @param {Pick<SortState, 'placements' | 'groups' | 'lang'>} state State in world pixels.
+ * @param {Pick<SortState, 'placements' | 'groups' | 'lang' | 'taskVersion'>} state State in world
+ *   pixels.
  * @param {CanvasSize} canvas Canvas size the pixels refer to.
  * @returns {SortState} State with positions and sizes as fractions of `canvas`.
  */
 export function toRelativeState(
-  state: Pick<SortState, 'placements' | 'groups' | 'lang'>,
+  state: Pick<SortState, 'placements' | 'groups' | 'lang' | 'taskVersion'>,
   canvas: CanvasSize,
 ): SortState {
   return {
     canvas,
     lang: state.lang,
+    taskVersion: state.taskVersion,
     placements: state.placements.map((p) => ({
       ...p,
       x: frac(p.x, canvas.width),
@@ -57,6 +59,7 @@ export function toAbsoluteState(state: SortState, canvas: CanvasSize): SortState
   return {
     canvas,
     lang: state.lang,
+    taskVersion: state.taskVersion,
     placements: state.placements.map((p) => ({
       ...p,
       x: p.x * canvas.width,

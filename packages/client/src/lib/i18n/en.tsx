@@ -43,7 +43,7 @@ export const en: Dict = {
   sort: {
     task: (
       <>
-        <strong>Sort</strong> the AI problems on the cards into <strong>groups</strong> based on which ones can be <strong>solved in a similar way</strong>.
+        <strong>Group</strong> the AI problems that can be <strong>solved in a similar way</strong>.
       </>
     ),
     helpButton: 'Instructions',
@@ -412,6 +412,7 @@ export const en: Dict = {
         best: 'closest to',
         lead: 'Score',
         lang: 'Language',
+        task: 'Task',
       },
       ari: (schema: string) => `ARI ${schema.toLowerCase()}`,
       leadHelp: (deep: string) =>

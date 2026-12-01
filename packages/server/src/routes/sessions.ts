@@ -75,6 +75,7 @@ const submitSchema = {
           // New SortState fields MUST be added here: `additionalProperties: false` silently
           // drops unknown fields.
           lang: { type: 'string', enum: ['de', 'en'] },
+          taskVersion: { type: 'integer', minimum: 1 },
           canvas: {
             type: 'object',
             required: ['width', 'height'],

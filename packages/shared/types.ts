@@ -167,10 +167,13 @@ export interface CardPlacement {
  * @property {Group[]} groups Group frames.
  * @property {CanvasSize} canvas Size of the work surface.
  * @property {Lang} [lang] Language sorted in; missing in old submissions = German.
+ * @property {number} [taskVersion] Version of the task wording shown (`TASK_VERSION`, constants.ts);
+ *   missing in old submissions = `UNVERSIONED_TASK_VERSION`.
  */
 export interface SortState {
   placements: CardPlacement[]
   groups: Group[]
   canvas: CanvasSize
   lang?: Lang
+  taskVersion?: number
 }
